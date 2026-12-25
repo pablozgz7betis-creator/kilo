@@ -1,6 +1,8 @@
-// Configuración de Firebase para la copia en la nube. Es opcional: vacía, la app funciona solo en este móvil.
-// En Firebase: rueda dentada > Configuración del proyecto > Tus apps > Web.
-// Sustituye las líneas de abajo por el bloque «const firebaseConfig = { ... };» que te da.
-// No es secreta: los datos los protegen las reglas de firestore.rules.
 const firebaseConfig = {
+  apiKey: "AIzaSyDIlNW6LR6cy5r0Poiu2r1cFTytfwxArwQ",
+  authDomain: "kilo-f1a14.firebaseapp.com",
+  projectId: "kilo-f1a14",
+  storageBucket: "kilo-f1a14.firebasestorage.app",
+  messagingSenderId: "11023706271",
+  appId: "1:11023706271:web:73fb742d513614b1c21aaa"
 };
