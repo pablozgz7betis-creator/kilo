@@ -444,16 +444,16 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
   const pintaHoja = (arribaDel = false) => {
     parar(); parar = () => { };
     const h = ui.hoja; if (!h) { capa.innerHTML = ''; document.body.style.overflow = ''; return; }
-    const vieja = $('.hoja', capa), y = vieja && !arribaDel ? vieja.scrollTop : 0, toda = h.t === 'entrenar';
+    const vieja = $('.hoja', capa), y = vieja && !arribaDel ? vieja.scrollTop : 0, toda = h.t === 'entrenar', abiertos = vieja && !arribaDel ? $$('details', vieja).map(d => d.open) : [];
     capa.innerHTML = `<div class="velo" ${toda ? '' : 'data-a="fondo"'}><div class="hoja ${toda ? 'toda' : ''}" role="dialog" aria-modal="true" tabindex="-1" ${vieja ? 'style="animation:none"' : ''}>${HOJAS[h.t](h)}</div></div>`;
     document.body.style.overflow = 'hidden';
-    const n = $('.hoja', capa); n.scrollTop = y; if (!vieja) n.focus({ preventScroll: true });
+    const n = $('.hoja', capa); $$('details', n).forEach((d, i) => { if (i in abiertos) d.open = abiertos[i]; }); n.scrollTop = y; if (!vieja) n.focus({ preventScroll: true });
     const an = $('[data-anima]', capa); if (an) parar = Figuras.animar(an, (EJ[an.dataset.anima] || CARDIO[an.dataset.anima]).fig);
     if (toda) pintaCrono();
   };
   let saltaPop = 0;
   const abrir = h => { const habia = !!ui.hoja; $('.brindis')?.remove(); if (!habia) { antes = document.activeElement?.dataset ? { a: document.activeElement.dataset.a, x: document.activeElement.dataset.x } : null; try { history.pushState({ hoja: 1 }, ''); } catch { } } else capa.innerHTML = ''; ui.hoja = h; pintaHoja(true); if (h.t === 'entrenar') { tic(); despierta(); } };
-  const cerrarYa = () => { ui.hoja = null; pintaHoja(); bloqueoP?.release?.().catch(() => { }); bloqueoP = null; pintar(); if (antes?.a) $(`[data-a="${antes.a}"][data-x="${CSS.escape(antes.x || '')}"]`)?.focus({ preventScroll: true }); };
+  const cerrarYa = () => { if (ui.hoja?.t === 'persona' && !ui.hoja.id) ui.pend = ui.hoja.b; ui.hoja = null; pintaHoja(); bloqueoP?.release?.().catch(() => { }); bloqueoP = null; pintar(); if (antes?.a) $(`[data-a="${antes.a}"][data-x="${CSS.escape(antes.x || '')}"]`)?.focus({ preventScroll: true }); };
   const cerrar = () => { if (!ui.hoja) return; cerrarYa(); try { if (history.state?.hoja) { saltaPop++; history.back(); } } catch { } };
   addEventListener('popstate', () => { if (saltaPop) { saltaPop--; return; } if (ui.hoja) cerrarYa(); });
 
@@ -469,7 +469,7 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
     dia: x => { ui.fecha = Motor.mas(ui.fecha, +x); ui.arcos = null; pintar(); },
     lugar: x => { ui.lugar = x; pintar(); }, letra: x => { ui.letra = x; pintar(); },
     persona: x => { db.activo = x; ui.arcos = null; ui.lugar = ui.letra = null; guardar(); cerrar(); },
-    nueva: () => abrir({ t: 'persona', b: fichaBorr() }),
+    nueva: () => abrir({ t: 'persona', b: ui.pend || fichaBorr() }),
     editar: () => abrir({ t: 'persona', id: P().id, b: fichaBorr(P()) }),
     pf: x => { const [k, v] = x.split(','), b = ui.hoja.b; b[k] = ['trabajo', 'nivel'].includes(k) ? Number(v) : v; if (k === 'situacion') { b.okMedico = false; if (v === 'posparto' && b.lactancia === 'no') b.lactancia = 'exclusiva'; } pintaHoja(); },
     pfok: () => { ui.hoja.b.okMedico = !ui.hoja.b.okMedico; pintaHoja(); }, pflum: () => { ui.hoja.b.lumbar = !ui.hoja.b.lumbar; pintaHoja(); },
@@ -484,7 +484,7 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
       if (p.sexo === 'h') { p.situacion = 'normal'; p.lactancia = 'no'; p.parto = ''; }
       if (p.situacion !== 'posparto') p.lactancia = p.situacion === 'normal' ? 'no' : p.lactancia;
       if (cambiaObj) { p.ajuste = 0; p.ajusteF = null; }
-      ponPeso(p, num(b.peso)); p.tm = Date.now(); db.activo = p.id; ui.arcos = null; guardar(); cerrar(); brindis('Ficha guardada');
+      ponPeso(p, num(b.peso)); p.tm = Date.now(); db.activo = p.id; ui.arcos = null; guardar(); cerrar(); ui.pend = null; brindis('Ficha guardada');
       try { navigator.storage?.persist?.(); } catch { }
     },
     borrarPersona: () => { const p = P(); abrir({ t: 'confirma', tit: 'Borrar ficha', d: 'Se borran su peso, su diario y sus entrenos. No se puede deshacer.', si: 'Borrar a ' + esc(p.nombre), hacer: () => { db.perfiles = db.perfiles.filter(x => x.id !== p.id); if (db.enCurso?.p === p.id) db.enCurso = null; db.activo = db.perfiles[0]?.id || null; } }); },
@@ -565,7 +565,9 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
     { ...base, id: 'ej2', nombre: 'Ejemplo 2', color: 'rojo', sexo: 'm', nacimiento: '1992-03-10', altura: 165, trabajo: 1.5, nivel: 0, lumbar: false, objetivo: 'tonificar', situacion: 'embarazo', fpp: Motor.mas(h, 126), pesoPrevio: 60, lactancia: 'no', okMedico: true, semana: { 1: 'casa', 2: 'bici', 3: 'descanso', 4: 'casa', 5: 'descanso', 6: 'parque', 0: 'descanso' }, pesos: [{ f: Motor.mas(h, -1), kg: 65 }] }];
   };
 
-  document.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (!el || el.disabled) return; const f = A[el.dataset.a]; if (f) { if (el.tagName !== 'A') ev.preventDefault(); f(el.dataset.x, el, ev); } });
+  document.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (!el || el.disabled) return;
+    if (el.dataset.a === 'fondo' && ev.target !== el) return; // tocar dentro de una ventana no es tocar el fondo: fechas, desplegables y enlaces funcionan solos
+    const f = A[el.dataset.a]; if (f) { if (el.tagName !== 'A') ev.preventDefault(); f(el.dataset.x, el, ev); } });
   document.addEventListener('input', ev => {
     const el = ev.target;
     if (el.dataset.b && ui.hoja?.b) { ui.hoja.b[el.dataset.b] = el.value; if (ui.hoja.t === 'ali') $('#revisa').innerHTML = revisaTxt(ui.hoja.b); }

@@ -4,7 +4,8 @@ const CACHE = 'kilo-v1', RAIZ = new URL('./', location).pathname;
 const ARCHIVOS = ['./', 'index.html', 'app.css', 'motor.js', 'figuras.js', 'datos.js', 'config.js', 'nube.js', 'app.js', 'manifest.json', 'anton.woff', 'fira-400.woff', 'fira-600.woff', 'icono-192.png', 'icono-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('kilo-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
-const deRed = async r => { const res = await fetch(r); if (res.ok) { const c = await caches.open(CACHE); await c.put(r, res.clone()); } return res; };
+// 'no-cache' pregunta siempre a GitHub si hay versión nueva; si no, el navegador puede dar una de hasta 10 minutos antes
+const deRed = async r => { const res = await (new URL(r.url).origin === location.origin ? fetch(r, { cache: 'no-cache' }) : fetch(r)); if (res.ok) { const c = await caches.open(CACHE); await c.put(r, res.clone()); } return res; };
 const guardado = async r => (await caches.match(r, { ignoreSearch: true, cacheName: CACHE })) || (r.mode === 'navigate' ? caches.match(RAIZ, { cacheName: CACHE }) : undefined);
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
