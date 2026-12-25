@@ -1,38 +1,31 @@
 # Kilo
 
-App instalable de alimentación y ejercicio para dos. Calcula las calorías con Mifflin-St Jeor, propone comidas con gramos y sesiones con el material que hay en casa.
+App de comida, entreno y descanso para el móvil, con varias personas. Se instala desde el navegador y funciona sin conexión.
 
-**Dirección:** https://pablozgz7betis-creator.github.io/kilo/
-
-**Este repositorio es público y no contiene datos personales.** Pesos, comidas y entrenos viven en cada móvil y, si se activa, en la copia privada de cada cuenta. No subas aquí copias `kilo-*.json`: el `.gitignore` ya las bloquea.
-
-## Puesta en marcha
-
-1. **GitHub Pages:** Settings > Pages > *Deploy from a branch*, rama `main`, carpeta `/ (root)`.
-2. **Instalar:** abre la dirección en Chrome, menú ⋮, *Instalar aplicación*.
-
-## Copia en la nube (opcional)
-
-Sin configurar, la app funciona igual, pero los datos solo están en ese móvil.
-
-1. En Firebase, crea un proyecto y activa **Authentication > Google**.
-2. En **Authentication > Configuración > Dominios autorizados**, añade `pablozgz7betis-creator.github.io`.
-3. En **Firestore Database**, crea la base de datos en modo producción. En **Reglas**, pega `firestore.rules` con vuestros dos correos y publica.
-4. En **Configuración del proyecto > Tus apps > Web**, registra la app y copia el bloque `firebaseConfig` en `config.js`.
-5. En la app: Ajustes > Copia en la nube > Entrar con Google.
-
-Cada cuenta ve solo lo suyo. Quien administra el proyecto de Firebase puede ver los datos desde la consola.
+La portada de cada día es la balanza de Anubis: en un platillo, lo que gastas; en el otro, lo que comes. Debajo, tres pilares: comida, entreno y descanso.
 
 ## Archivos
 
 | Archivo | Qué hace |
-| --- | --- |
-| `motor.js` | Cálculos: calorías, macros, platos, discos, progresión |
-| `datos.js` | Ejercicios, sesiones, alimentos y avisos de embarazo y lactancia |
-| `figuras.js` | Figuras animadas |
-| `app.js`, `app.css` | Pantallas y aspecto |
-| `nube.js`, `config.js` | Copia en la nube |
-| `firestore.rules` | Reglas de seguridad: se pegan en Firebase |
-| `sw.js`, `manifest.json` | Instalación y uso sin conexión |
+|---|---|
+| `motor.js` | Calorías, macros, raciones, cargas posibles con el material y progresión |
+| `datos.js` | Alimentos, platos, sesiones base y fuentes |
+| `ejercicios.js` | El resto del catálogo de ejercicios y sus figuras |
+| `plan.js` | Elige ejercicios, estima el nivel, propone pesos, calienta, estira y relaciona los tres pilares |
+| `figuras.js` | Dibuja y anima las figuras |
+| `egipto.js` | Balanza, pilares, pirámide y ojo de Horus |
+| `entreno.js` | Pestaña Entreno: sesiones y ejercicios propios, prueba de nivel, modo entrenar |
+| `app.js` | El resto de pantallas |
+| `nube.js` | Copia en la nube opcional |
+| `config.js` | Datos del proyecto de Firebase |
+| `sw.js` | Uso sin conexión y actualización |
 
-Tipografías Anton y Fira Sans, licencia SIL Open Font License 1.1.
+Al publicar cambios, sube el número de `CACHE` en `sw.js`: así los móviles que tengan la app abierta se actualizan solos.
+
+## Copia en la nube
+
+Es opcional. Sin ella, los datos se quedan en el móvil. Las reglas de acceso están en `firestore.rules`; los correos permitidos se escriben solo en la consola de Firebase, nunca aquí.
+
+## Tipografías
+
+Bitter y Fira Sans, con licencia SIL Open Font License 1.1.

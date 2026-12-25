@@ -1,7 +1,7 @@
 // sw.js: la app abre sin conexión. Primero la red, para tener siempre la última versión; si no responde, la copia guardada.
 // Comparte dominio con otras apps, así que solo toca sus propias cachés y se rehace sola si otra las borra.
-const CACHE = 'kilo-v1', RAIZ = new URL('./', location).pathname;
-const ARCHIVOS = ['./', 'index.html', 'app.css', 'motor.js', 'figuras.js', 'datos.js', 'config.js', 'nube.js', 'app.js', 'manifest.json', 'anton.woff', 'fira-400.woff', 'fira-600.woff', 'logo-192.png', 'logo-512.png'];
+const CACHE = 'kilo-v2', RAIZ = new URL('./', location).pathname;
+const ARCHIVOS = ['./', 'index.html', 'app.css', 'motor.js', 'figuras.js', 'datos.js', 'ejercicios.js', 'plan.js', 'egipto.js', 'config.js', 'nube.js', 'entreno.js', 'app.js', 'manifest.json', 'egipcia-800.woff', 'fira-400.woff', 'fira-600.woff', 'logo.svg', 'logo-192.png', 'logo-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('kilo-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // 'no-cache' pregunta siempre a GitHub si hay versión nueva; si no, el navegador puede dar una de hasta 10 minutos antes

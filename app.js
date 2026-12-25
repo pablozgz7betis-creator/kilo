@@ -7,19 +7,28 @@
   const n0 = x => Math.round(x).toLocaleString('es-ES', { useGrouping: 'always' });
   const n1 = M1 => Motor.n1(Math.round(M1 * 10) / 10);
   const EN_CLAUDE = !!window.claude || window.top !== window.self;
-  const { EJ, CARDIO, G, PLATO } = Datos;
+  const { EJ, G, PLATO } = Datos;
   const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
   /* ================= Datos guardados ================= */
   const CLAVE = 'platoypesas.v1';
   let sinGuardar = false;
   const nuevo = () => ({
-    v: 1, activo: null, perfiles: [], alimentos: Datos.ALI.map(a => ({ ...a })), enCurso: null,
+    v: 1, activo: null, perfiles: [], alimentos: Datos.ALI.map(a => ({ ...a })), enCurso: null, ejercicios: [], fotos: {},
     material: { barra: 8, mango: 1, discos: { 10: 2, 5: 2, 2.5: 4, 1: 2 }, fijas: [7.5], rusas: [18], gomas: ['Blanda', 'Media', 'Dura'], soportes: false, bici: true }
   });
   const valido = d => d && d.v === 1 && Array.isArray(d.perfiles) && Array.isArray(d.alimentos) && d.material && d.perfiles.every(p => p.id && p.nombre && Array.isArray(p.pesos) && Array.isArray(p.entrenos) && p.diario);
   let db = nuevo();
   try { const t = localStorage.getItem(CLAVE); if (t) { const d = JSON.parse(t); if (valido(d)) db = { ...nuevo(), ...d }; } } catch { sinGuardar = true; }
+  // Los ejercicios propios se suman al catálogo. Se limpian por si vienen de una copia
+  const registra = () => {
+    for (const id in EJ) if (EJ[id].propio) delete EJ[id];
+    const limpio = v => typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : Array.isArray(v) ? v.map(limpio) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, limpio(x)])) : /^(banco|inclinado|respaldo|cajon|camilla|pared|ancla|barra|paralela|bici|disco|manc|mancF|c)$/.test(v) ? v : 0;
+    for (const e of db.ejercicios || []) if (e?.id && e.fig?.a?.c && Array.isArray(e.mg)) EJ[e.id] = { ...e, mg: e.mg.filter(m => Datos.MUSCULOS[m]), fig: limpio(e.fig), pasos: (e.pasos || []).map(String), propio: true, mus: e.mg.map(m => Datos.MUSCULOS[m]).filter(Boolean).map((m, i) => i ? m.toLowerCase() : m).join(', ') };
+    for (const id in db.fotos || {}) db.fotos[id] = (db.fotos[id] || []).filter(s => /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(s));
+  };
+  registra();
+  if (db.enCurso?.ejs && db.enCurso.v !== 2) db.enCurso.ejs = db.enCurso.ejs.filter(e => !e.prep); // entrenos a medias de la versión anterior
   const guardar = () => { guardaLocal(); nube.cambio(); };
   const guardaLocal = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); sinGuardar = false; } catch { sinGuardar = true; } };
   const P = () => db.perfiles.find(p => p.id === db.activo) || db.perfiles[0] || null;
@@ -27,19 +36,19 @@
   /* ================= Copia en la nube (opcional) ================= */
   const nube = crearNube({
     config: EN_CLAUDE || typeof firebaseConfig === 'undefined' ? null : firebaseConfig, almacen: { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }, leer: () => db, cargar: window.KILO_FB,
-    aplicar: d => { db = d; guardaLocal(); ui.arcos = null; if (!ui.hoja) { const y = scrollY; pintar(); scrollTo(0, y); } },
+    aplicar: d => { db = d; registra(); guardaLocal(); if (!ui.hoja) { const y = scrollY; pintar(); scrollTo(0, y); } },
     avisar: () => { if (ui.hoja?.t === 'nube') pintaHoja(); }
   });
   addEventListener('online', () => nube.reintentar());
   const NUBE = { fuera: 'Sin activar', conectando: 'Conectando', subiendo: 'Subiendo cambios', 'al dia': 'Al día', 'sin red': 'Sin conexión: se subirá al volver', fallo: 'Hay un problema' };
 
   /* ================= Estado de pantalla ================= */
-  const ui = { tab: 'hoy', fecha: Motor.hoy(), lugar: null, letra: null, hoja: null, arcos: null };
+  const ui = { tab: 'hoy', fecha: Motor.hoy(), lugar: null, letra: null, hoja: null, angulo: null, ent: 'hoy' };
   const ICO = {
-    hoy: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
-    comida: '<path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.500 3v18M19 3c-3 1-4 4-4 8h4m0-8v18"/>',
+    hoy: '<path d="M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>',
+    comida: '<path d="M12 21V9M12 9c0-3 1.500-5 0-7-1.500 2 0 4 0 7zM12 13c-3 0-5-1.500-5.500-4.500C9.500 8.500 12 10 12 13zM12 13c3 0 5-1.500 5.500-4.500C14.500 8.500 12 10 12 13zM12 18c-3 0-5-1.500-5.500-4.500C9.500 13.500 12 15 12 18zM12 18c3 0 5-1.500 5.500-4.500C14.500 13.500 12 15 12 18z"/>',
     entreno: '<path d="M8 12h8M5.500 6v12M8.500 8v8M18.500 6v12M15.500 8v8M2.500 10v4M21.500 10v4"/>',
-    progreso: '<path d="M3 20h18M5 16l5-5 4 3 6-8"/>',
+    progreso: '<path d="M2 20h20L12 4zM7 12h10M4.500 16h15M12 12v4M8 16v4M16 16v4"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', ok: '<path d="M5 12.500l5 5L19 7"/>', abajo: '<path d="M6 9l6 6 6-6"/>', izq: '<path d="M15 5l-7 7 7 7"/>', der: '<path d="M9 5l7 7-7 7"/>',
     ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', cambiar: '<path d="M4 9h14l-4-4M20 15H6l4 4"/>', mas: '<path d="M12 5v14M5 12h14"/>'
   };
@@ -58,7 +67,8 @@
 
   /* ================= Cálculos con los datos de la persona ================= */
   const tipoDia = (p, f) => p.dias?.[f] || p.semana[Motor.aFecha(f).getDay()] || 'descanso';
-  const objetivoDe = (p, f = ui.fecha) => Motor.calcular(p, tipoDia(p, f), f);
+  const hechosDe = (p, f) => p.entrenos.filter(e => e.f === f).map(e => ({ k: e.k || (e.ses?.startsWith('parque') ? 'parque' : e.ses === 'bici' ? 'bici' : 'casa'), min: e.min }));
+  const objetivoDe = (p, f = ui.fecha) => Motor.calcular(p, tipoDia(p, f), f, hechosDe(p, f));
   const diarioDe = (p, f) => p.diario[f] || [];
   const sumar = l => l.reduce((s, x) => ({ kcal: s.kcal + x.kcal, p: s.p + x.p, c: s.c + x.c, g: s.g + x.g }), { kcal: 0, p: 0, c: 0, g: 0 });
 
@@ -84,86 +94,9 @@
   };
   const platoDe = (p, meta) => Motor.montarPlato(meta, seleccion(p, meta.n), PLATO[meta.n].fijo.map(([id, g]) => ({ id, g })), G);
 
-  // Qué sesión toca según situación, sitio y objetivo
-  const letraToca = p => { const u = p.entrenos.filter(e => /^casa-[ABC]$/.test(e.ses)).pop(); return u ? 'BCA'['ABC'.indexOf(u.ses.slice(-1))] : 'A'; };
-  const sesionDe = (p, lugar, letra) => {
-    const mat = db.material, g = Motor.gestacion(p), pp = Motor.posparto(p), k = pp && pp.fase < 2;
-    if (lugar === 'descanso' || lugar === 'activo') return null;
-    const cardio = (b, extra = {}) => ({ tipo: 'cardio', lugar, suave: !!(g || k), titulo: b.n, sub: b.d, bl: b.bl, min: b.bl.reduce((s, x) => s + x.min, 0), ...extra });
-    if (g) {
-      if (!p.okMedico) return { tipo: 'bloqueo', titulo: 'Falta el visto bueno', texto: 'Antes de entrenar embarazada, confirma con tu matrona o ginecólogo que no tienes ninguna contraindicación. La parte de comida funciona igual.' };
-      if (lugar === 'parque') return cardio(Datos.ANDAR, { fig: 'caminar' });
-      if (lugar === 'bici') return cardio(Datos.BICI.suave, { fig: 'bici' });
-      return { tipo: 'pesas', lugar, ses: 'embarazo-' + g.trim, suave: true, factor: .7, titulo: 'Fuerza en el embarazo', sub: `Trimestre ${g.trim}. Esfuerzo de 5 o 6 sobre 10: siempre pudiendo hablar, sin aguantar la respiración.`, ej: filtra(Datos.EMB[g.trim], mat) };
-    }
-    if (k) {
-      const poco = { ...Datos.ANDAR, n: 'Paseo', d: 'Empieza con 10 minutos y suma cuando te encuentres bien.', bl: [{ t: 'Paseo tranquilo', min: 10, e: 1 }] };
-      if (pp.fase === 0) {
-        if (lugar === 'parque') return cardio(poco, { fig: 'caminar' });
-        if (lugar === 'bici') return { tipo: 'bloqueo', posparto: true, titulo: 'La bici, después de la revisión', texto: 'Hasta la revisión posparto y con 6 semanas cumplidas, la app solo propone respiración, suelo pélvico, movilidad y paseos.' };
-        const tope = p.tipoParto === 'cesarea' ? 0 : Math.min(pp.sem, 5);
-        return { tipo: 'pesas', lugar, ses: 'posparto-0', suave: true, factor: .3, sinPeso: true, titulo: 'Recuperación posparto', sub: `Semana ${pp.sem} tras el parto. Sin peso y sin dolor.`, ej: Datos.POST[0].filter(id => (EJ[id].pp ?? 99) <= tope), nota: pp.sem >= 6 && !p.okMedico ? 'Cuando pases la revisión posparto, márcalo en tu ficha y se abre la fuerza.' : '' };
-      }
-      if (lugar === 'parque') return cardio(Datos.ANDAR, { fig: 'caminar' });
-      if (lugar === 'bici') return cardio(Datos.BICI.suave, { fig: 'bici' });
-      return { tipo: 'pesas', lugar, ses: 'posparto-1', suave: true, factor: .7, titulo: 'Vuelta a la fuerza', sub: `Semana ${pp.sem} tras el parto. Si notas pesadez abajo, escapes o que la barriga se abomba, para y baja un nivel.`, ej: filtra(Datos.POST[1], mat) };
-    }
-    if (lugar === 'bici') return cardio(Datos.BICI[p.objetivo], { fig: 'bici' });
-    if (lugar === 'parque') return { tipo: 'pesas', lugar, ses: 'parque', titulo: 'Carrera y calistenia', sub: 'Ve corriendo suave unos 10 minutos, entrena y vuelve corriendo.', ej: Datos.PARQUE, nota: pp ? 'Vuelve a correr poco a poco, alternando con caminar. Si hay escapes o pesadez en el suelo pélvico, para y consúltalo.' : '' };
-    const l = letra || letraToca(p);
-    let ids = filtra(Datos.SES[l], mat);
-    if (p.lumbar) ids = ids.map(i => i === 'remoBarra' ? 'remoGoma' : i).filter((x, i, a) => a.indexOf(x) === i);
-    const bici = { tonificar: 10, perder: 20 }[p.objetivo];
-    return { tipo: 'pesas', lugar, ses: 'casa-' + l, letra: l, titulo: 'Sesión ' + l, sub: { A: 'Cuerpo entero: sentadilla, empuje y remo.', B: 'Cuerpo entero: bisagra de cadera, hombro y jalón.', C: 'Cuerpo entero: zancada, pecho alto y brazos.' }[l], ej: ids, nota: bici ? `Al terminar, ${bici} minutos ${mat.bici ? 'de bici' : 'de caminata'} a ritmo de conversación.` : '' };
-  };
-  const filtra = (ids, mat) => ids.map(s => { const [a, b] = s.split('|'); return b && !mat.soportes ? b : a; }).filter(i => EJ[i].eq !== 'goma' || mat.gomas.length);
-  const planEj = (p, s, id) => {
-    const ej = EJ[id], modo = s.suave ? 'suave' : p.objetivo;
-    const pres = Motor.prescribir(ej, modo, p.nivel);
-    const carga = s.sinPeso ? { kg: 0, nota: '' } : Motor.pesoDeHoy(p, s.suave ? { ...ej, tope: Math.min(ej.tope || 99, 15) } : ej, pres, db.material, s.factor || 1);
-    return { id, pres, carga, sinPeso: !!s.sinPeso };
-  };
-  const cargaTxt = (id, c, sinPeso) => {
-    const e = EJ[id];
-    if (sinPeso || e.eq === 'corporal') return 'Peso corporal';
-    if (e.eq === 'goma') return 'Goma ' + String(db.material.gomas[c.goma] || '').toLowerCase();
-    return (e.eq === 'par' ? '2 × ' : '') + Motor.n1(c.kg) + ' kg';
-  };
-  const presTxt = (id, r) => `${r.series} × ${r.min} a ${r.max}${r.unidad === 's' ? ' s' : ''}${EJ[id].lado ? ' por lado' : ''}`;
-  const montajeTxt = (id, c) => {
-    const e = EJ[id];
-    if (!c || c.kg === undefined || ['corporal', 'goma'].includes(e.eq)) return '';
-    if (c.rusa) return 'La pesa de ' + Motor.n1(c.kg) + ' kg';
-    if (c.fija) return e.eq === 'par' ? 'Las dos mancuernas compactas' : 'Una mancuerna compacta';
-    if (!c.lado) return '';
-    if (!c.lado.length) return e.eq === 'barra' ? 'La barra sola' : 'El mango solo';
-    return `Discos por lado: ${c.lado.map(Motor.n1).join(' + ')}${e.eq === 'par' ? ' en cada una' : ''}`;
-  };
-  // Dibujo de la barra cargada, vista de frente por un lado
-  const COL = { 10: '#1a7a44', 5: '#d8d8d4', 2.5: '#c0202e', 1: '#1d4fb8' };
-  const dibujoDiscos = (id, c) => {
-    if (!c?.lado) return '';
-    let x = 118; const ds = c.lado.map(k => { const h = Math.min(66, 26 + k * 4), w = k >= 5 ? 15 : 11; const s = `<rect x="${x}" y="${36 - h / 2}" width="${w}" height="${h}" rx="2.5" fill="${COL[k] || '#77797e'}" stroke="var(--linea)"/><text x="${x + w / 2}" y="81" text-anchor="middle" font-size="12" fill="currentColor">${Motor.n1(k)}</text>`; x += w + 9; return s; }).join('');
-    return `<svg class="discos" viewBox="0 0 250 88" role="img" aria-label="${esc(montajeTxt(id, c))}"><rect x="0" y="33" width="112" height="6" rx="2" fill="var(--gris)"/><rect x="108" y="27" width="7" height="18" rx="2" fill="var(--gris)"/><rect x="113" y="32" width="${Math.max(60, x - 105)}" height="8" rx="2" fill="var(--gris)"/>${ds}</svg>`;
-  };
-
-  /* ================= Disco del día ================= */
-  const disco = (m, tot, tipo) => {
-    const R = [122, 105, 88], col = ['#5d8bff', '#f0505c', '#f6c515'], v = [tot.p / m.p, tot.c / m.c, tot.g / m.g];
-    const nuevos = v.map((x, i) => { const L = 2 * Math.PI * R[i]; return L * (1 - Math.min(1, x || 0)); });
-    const viejos = ui.arcos || nuevos.map((_, i) => 2 * Math.PI * R[i]); ui.arcos = nuevos;
-    const q = m.kcal - tot.kcal;
-    return `<button class="discazo" data-a="hoja" data-x="porque" aria-label="${q >= 0 ? `Te quedan ${n0(q)} kilocalorías de ${n0(m.kcal)}` : `Llevas ${n0(-q)} kilocalorías de más`}. Ver de dónde sale"><svg viewBox="0 0 320 320" aria-hidden="true">
-<circle cx="160" cy="160" r="158" fill="#1b1b1e"/><circle cx="160" cy="160" r="154" fill="none" stroke="#3a3a40" stroke-width="2"/>
-<path id="ar1" d="M22 160a138 138 0 0 1 276 0" fill="none"/><path id="ar2" d="M13 160a147 147 0 0 0 294 0" fill="none"/>
-<text fill="#b9bac0" font-family="Fira" font-weight="600" font-size="15" letter-spacing="1"><textPath href="#ar1" startOffset="50%" text-anchor="middle">Objetivo ${n0(m.kcal)} kcal</textPath></text>
-<text fill="#b9bac0" font-family="Fira" font-weight="600" font-size="15" letter-spacing="1"><textPath href="#ar2" startOffset="50%" text-anchor="middle">${Motor.TIPOS[tipo].n}</textPath></text>
-${R.map((r, i) => { const L = 2 * Math.PI * r; return `<g transform="rotate(-90 160 160)"><circle cx="160" cy="160" r="${r}" fill="none" stroke="#34343a" stroke-width="12"/><circle class="ar" cx="160" cy="160" r="${r}" fill="none" stroke="${col[i]}" stroke-width="12" stroke-linecap="${v[i] > .01 ? 'round' : 'butt'}" stroke-dasharray="${L}" stroke-dashoffset="${viejos[i]}" data-fin="${nuevos[i]}"/></g>`; }).join('')}
-<text x="160" y="172" text-anchor="middle" fill="#fff" font-family="Anton" font-size="${Math.abs(q) > 9999 ? 42 : 54}">${n0(Math.abs(q))}</text><text x="160" y="196" text-anchor="middle" fill="#d6d7db" font-family="Fira" font-size="15">${q >= 0 ? 'kcal por comer' : 'kcal de más'}</text></svg></button>`;
-  };
   const macros = (m, tot) => `<div class="macros">${[['p', 'Proteína', tot.p, m.p], ['c', 'Hidratos', tot.c, m.c], ['g', 'Grasas', tot.g, m.g]].map(([k, n, a, b]) => `<div class="macro ${k}"><b>${n}</b><span><span class="num v">${n0(a)}</span> <span class="gris">/ ${n0(b)} g</span></span><i style="--w:${Math.min(100, a / b * 100)}%"></i></div>`).join('')}</div>`;
 
-  const barraSup = (p, dcha = '') => `<div class="ancho barra-s"><button class="quien" data-a="hoja" data-x="personas">${esc(p.nombre)}${ico('abajo')}</button><div class="fila">${dcha}<button class="ico" data-a="hoja" data-x="ajustes" aria-label="Ajustes">${ico('ajustes')}</button></div></div>`;
+  const barraSup = p => `<div class="ancho barra-s"><button class="quien" data-a="hoja" data-x="personas" aria-label="${esc(p.nombre)}. Cambiar de persona">${esc(p.nombre)}${ico('abajo')}</button><div class="fila"><button class="ico" data-a="hoja" data-x="ajustes" aria-label="Ajustes">${ico('ajustes')}</button></div></div>`;
 
   /* ================= Pantallas ================= */
   const situacionTxt = p => {
@@ -175,27 +108,31 @@ ${R.map((r, i) => { const L = 2 * Math.PI * r; return `<g transform="rotate(-90 
   };
   const tarjetaSesion = (p, tipo) => {
     if (db.enCurso && db.enCurso.p === p.id) return `<section class="sec ancho col"><h2>Tienes un entreno a medias</h2><p>${esc(db.enCurso.titulo)}, empezado ${fechaTxt(db.enCurso.f).toLowerCase()}.</p><button class="btn campo lleno" data-a="seguir">Seguir entrenando</button></section>`;
-    const hecho = p.entrenos.find(e => e.f === ui.fecha);
-    if (hecho) return `<section class="sec ancho col"><h2>Entreno hecho</h2><p>${esc(hecho.titulo)}${hecho.min ? ', ' + pl(hecho.min, 'minuto', 'minutos') : ''}.</p></section>`;
-    const s = sesionDe(p, tipo);
-    if (!s) return `<section class="sec ancho col"><h2>${tipo === 'activo' ? 'Hoy ya te mueves bastante' : 'Hoy se descansa'}</h2><p class="gris">${tipo === 'activo' ? 'Las calorías cuentan unos 90 minutos de pie o en movimiento.' : 'El músculo crece entre sesiones. La proteína de hoy cuenta igual.'}</p></section>`;
-    if (s.tipo === 'bloqueo') return `<section class="sec ancho">${bloqueo(s)}</section>`;
-    const f = s.tipo === 'cardio' ? CARDIO[s.fig].fig : EJ[s.ej[1] || s.ej[0]].fig;
-    return `<section class="sec ancho"><div class="fila"><div class="crece col"><h2>${esc(s.titulo)}</h2><p class="gris">${s.tipo === 'cardio' ? `${s.min} minutos` : `${s.ej.length} ejercicios`}</p></div><div style="width:120px">${Figuras.quieta(f)}</div></div><button class="btn campo lleno" data-a="irEntreno">Ver el entreno</button></section>`;
+    const dia = `<div class="desl">${chipsTipo(p, tipo)}</div>`, hecho = p.entrenos.filter(e => e.f === ui.fecha).pop();
+    if (hecho) return `<section class="sec ancho col"><h2>Entreno hecho</h2><p>${esc(hecho.titulo)}${hecho.min ? ', ' + pl(hecho.min, 'minuto', 'minutos') : ''}. Las calorías de hoy ya cuentan lo que has hecho de verdad.</p></section>`;
+    if (tipo === 'descanso' || tipo === 'activo') return `<section class="sec ancho col"><h2>${tipo === 'activo' ? 'Hoy ya te mueves bastante' : 'Hoy se descansa'}</h2>${dia}<p class="gris">${tipo === 'activo' ? 'Las calorías cuentan unos 90 minutos de pie o en movimiento.' : 'El músculo crece entre sesiones. La proteína de hoy cuenta igual.'}</p></section>`;
+    const s = E.sesionHoy(p, tipo);
+    if (s.tipo === 'bloqueo') return `<section class="sec ancho col">${dia}${E.bloqueo(s)}</section>`;
+    const x = E.preparar(p, s), f = s.tipo === 'cardio' ? Datos.CARDIO[s.fig].fig : EJ[(x.ej[1] || x.ej[0]).id].fig;
+    return `<section class="sec ancho col"><div class="fila"><div class="crece col"><h2>${esc(s.n)}</h2><p class="gris">${x.min} minutos${x.ej ? ', ' + pl(x.ej.length, 'ejercicio', 'ejercicios') : ''}${x.baja ? '. Versión suave: hoy llegas justo' : ''}</p></div><div style="width:112px">${Figuras.quieta(f)}</div></div>${dia}<button class="btn campo lleno" data-a="irEntreno">Ver el entreno</button></section>`;
   };
-  const bloqueo = s => `<div class="col"><h2>${s.titulo}</h2><p>${s.texto}</p>${s.posparto ? '' : '<button class="btn campo lleno" data-a="okMedico">Ya tengo el visto bueno</button>'}</div>`;
-
+  const pilar = (a, x, v, n, t) => `<button data-a="${a}" data-x="${x}">${Egipto.djed(v.v, v.ok)}<b>${n}</b><small>${t}</small></button>`;
   const vistaHoy = p => {
-    const tipo = tipoDia(p, ui.fecha), m = objetivoDe(p), tot = sumar(diarioDe(p, ui.fecha)), metas = metasComida(p, ui.fecha);
-    const ult = p.pesos[p.pesos.length - 1], viejo = !ult || Motor.dias(ult.f, Motor.hoy()) >= 6;
-    return `<div class="heroe"><div class="cab-c">${barraSup(p)}</div><div class="ancho">${disco(m, tot, tipo)}</div></div>
+    const tipo = tipoDia(p, ui.fecha), m = objetivoDe(p), tot = sumar(diarioDe(p, ui.fecha)), metas = metasComida(p, ui.fecha), q = m.kcal - tot.kcal, frac = tot.kcal / m.kcal;
+    const ult = p.pesos[p.pesos.length - 1], viejo = !ult || Motor.dias(ult.f, Motor.hoy()) >= 6, hoyF = Motor.hoy();
+    const pi = Plan.pilares(p, ui.fecha, tipo, m, tot), d = Plan.disposicion(p), hora = new Date().getHours(), toca = [11, 13, 17, 20, 99].findIndex(h => hora < h), prox = metas.find((x, i) => !x.hecha && i >= toca) || metas.find(x => !x.hecha);
+    let sm = 0, sn = 0; for (let i = 1; i <= 4; i++) { const f = Motor.mas(hoyF, -i), l = diarioDe(p, f); if (new Set(l.map(x => x.t)).size >= 3) { sm += sumar(l).kcal / objetivoDe(p, f).kcal; sn++; } }
+    const c = Plan.consejo(p, { hora, tipo, m, tot, disp: d, hecho: pi.entreno.hecho, proxima: prox, ultimos: { dias: sn, media: sn ? sm / sn : 1 } });
+    const antes = ui.angulo; ui.angulo = Egipto.angulo(frac);
+    const pp = prox && platoDe(p, prox), i = metas.indexOf(prox);
+    return `<div class="cab-c">${barraSup(p)}<button class="ancho heroe" data-a="hoja" data-x="porque" aria-label="${q >= 0 ? `Te quedan ${n0(q)} kilocalorías de ${n0(m.kcal)}` : `Llevas ${n0(-q)} kilocalorías de más`}. Ver de dónde sale">${Egipto.balanza(frac, antes)}<span class="num">${Math.abs(q) <= m.kcal * .07 ? 'En equilibrio' : n0(Math.abs(q))}</span><span>${Math.abs(q) <= m.kcal * .07 ? `${n0(tot.kcal)} de ${n0(m.kcal)} kcal` : `kcal ${q >= 0 ? 'para equilibrar' : 'de más'}, de ${n0(m.kcal)}`}</span></button></div><div class="greca"></div>
 <div class="ancho">${macros(m, tot)}</div>
-<section class="sec ancho col"><h3>¿Qué tipo de día es hoy?</h3><div class="tipos">${chipsTipo(p, tipo)}</div>${m.avisos.filter(() => !m.gestacion).map(a => `<p class="peq gris">${a}</p>`).join('')}${situacionTxt(p)}</section>
+<section class="sec ancho col"><div class="pilares">${pilar('tab', 'comida', pi.comida, 'Comida', `${n0(tot.p)} de ${n0(m.p)} g de proteína`)}${pilar('irEntreno', '', pi.entreno, 'Entreno', pi.entreno.hecho ? 'Hecho' : pi.entreno.toca ? 'Pendiente' : 'Hoy no toca')}${pilar('hoja', 'descanso', pi.descanso, 'Descanso', pi.descanso.c ? `${Motor.n1(pi.descanso.c.h)} horas` : 'Sin apuntar')}</div>
+<div class="consejo">${Egipto.ojo}<h3>${c.t}</h3><p class="peq">${c.d}${c.b ? `<br><button class="btn peque" data-a="${c.b[1]}" data-x="${c.b[2]}">${c.b[0]}</button>` : ''}</p></div>${m.avisos.filter(() => !m.gestacion).map(a => `<p class="peq gris">${a}</p>`).join('')}${situacionTxt(p)}</section>
 ${tarjetaSesion(p, tipo)}
-<section class="sec ancho"><h2>Comidas</h2><div class="lista">${metas.map((x, i) => { const t = sumar(x.lista); return `<button class="lin" data-a="irComida" data-x="${i}"><span class="t"><b>${x.n}</b><small>${x.hecha ? esc(x.lista.map(a => a.n).join(', ')) : 'Sin apuntar'}</small></span><span class="d"><span class="gramos">${x.hecha ? n0(t.kcal) : n0(x.kcal)}</span> <span class="gris">kcal</span></span></button>`; }).join('')}</div></section>
+<section class="sec ancho col">${prox ? `<div class="fila entre"><h2>${prox.n}</h2><span class="nut">${n0(prox.kcal)} kcal</span></div><p>${pp.filas.map(f => `${G[f.id].n.toLowerCase()} ${f.uds ? f.uds : f.g + ' g'}`).join(', ').replace(/^./, x => x.toUpperCase())}.</p><div class="dos"><button class="btn campo" data-a="apuntarPlato" data-x="${i}">Apuntar plato</button><button class="btn sec2" data-a="irComida" data-x="${i}">Ver o cambiar</button></div>` : '<h2>Todas las comidas apuntadas</h2><button class="btn sec2 lleno" data-a="tab" data-x="comida">Ver el día</button>'}</section>
 ${viejo ? `<section class="sec ancho col"><h2>¿Cuánto pesas hoy?</h2><p class="gris">En ayunas y a la misma hora. Dos o tres veces por semana basta.</p>${cajaPeso()}</section>` : ''}
-${sinGuardar ? '<section class="sec ancho"><div class="aviso"><b>Este navegador no está guardando los datos</b><p>Ábrela en Chrome, fuera del modo incógnito.</p></div></section>' : ''}
-${!EN_CLAUDE && instalador ? '<section class="sec ancho"><button class="btn sec2 lleno" data-a="instalar">Instalar en el móvil</button></section>' : ''}`;
+${sinGuardar ? '<section class="sec ancho"><div class="aviso"><b>Este navegador no está guardando los datos</b><p>Ábrela en Chrome, fuera del modo incógnito, o quita alguna foto de tus ejercicios.</p></div></section>' : ''}`;
   };
   const chipsTipo = (p, tipo) => Object.entries(Motor.TIPOS).filter(([k]) => k !== 'bici' || db.material.bici).map(([k, t]) => `<button class="chip" data-a="tipo" data-x="${k}" aria-pressed="${k === tipo}">${t.c}</button>`).join('');
   const cajaPeso = () => `<div class="fila"><span class="unid crece"><input type="text" inputmode="decimal" id="peso-hoy" aria-label="Peso en kilos" placeholder="${Motor.n1(Motor.pesoActual(P()))}"><i>kg</i></span><button class="btn" data-a="pesar">Guardar</button></div>`;
@@ -203,7 +140,7 @@ ${!EN_CLAUDE && instalador ? '<section class="sec ancho"><button class="btn sec2
   const vistaComida = p => {
     const m = objetivoDe(p), tot = sumar(diarioDe(p, ui.fecha)), metas = metasComida(p, ui.fecha), q = m.kcal - tot.kcal;
     const ev = m.gestacion ? 'embarazo' : m.lactancia ? 'lactancia' : null;
-    return `<div class="cab-c">${barraSup(p)}<div class="ancho" style="padding-bottom:20px"><div class="fila entre"><button class="ico" data-a="dia" data-x="-1" aria-label="Día anterior">${ico('izq')}</button><h1>${fechaTxt(ui.fecha)}</h1><button class="ico" data-a="dia" data-x="1" aria-label="Día siguiente">${ico('der')}</button></div><p style="text-align:center">${q >= 0 ? `Quedan <b>${n0(q)} kcal</b> de ${n0(m.kcal)}` : `<b>${n0(-q)} kcal</b> por encima de ${n0(m.kcal)}`}. ${Motor.TIPOS[tipoDia(p, ui.fecha)].n}.</p></div></div>
+    return `<div class="cab-c">${barraSup(p)}<div class="ancho" style="padding-bottom:20px"><div class="fila entre"><button class="ico" data-a="dia" data-x="-1" aria-label="Día anterior">${ico('izq')}</button><h1>${fechaTxt(ui.fecha)}</h1><button class="ico" data-a="dia" data-x="1" aria-label="Día siguiente">${ico('der')}</button></div><p style="text-align:center">${q >= 0 ? `Quedan <b>${n0(q)} kcal</b> de ${n0(m.kcal)}` : `<b>${n0(-q)} kcal</b> por encima de ${n0(m.kcal)}`}. ${Motor.TIPOS[tipoDia(p, ui.fecha)].n}.</p></div></div><div class="greca"></div>
 <div class="ancho">${macros(m, tot)}
 ${ev ? `<details class="aviso"><summary>Qué evitar ${ev === 'embarazo' ? 'en el embarazo' : 'con lactancia'}</summary><ul class="pt">${Datos.EVITAR[ev].map(x => `<li>${x}</li>`).join('')}</ul></details>` : ''}
 ${metas.map((x, i) => comida(p, x, i)).join('')}
@@ -218,30 +155,12 @@ ${x.hecha ? `<div class="lista">${x.lista.map(a => `<button class="lin" data-a="
         : `${prop}<div class="dos"><button class="btn campo" data-a="apuntarPlato" data-x="${i}">Apuntar plato</button><button class="btn sec2" data-a="anadir" data-x="${i}">Otra cosa</button></div>`}</section>`;
   };
 
-  const vistaEntreno = p => {
-    const tipoHoy = tipoDia(p, Motor.hoy()), lugar = ui.lugar || (['casa', 'parque', 'bici'].includes(tipoHoy) ? tipoHoy : 'casa');
-    const s = sesionDe(p, lugar, ui.letra), normal = s.letra;
-    const nuevoEsp = Motor.gestacion(p) || Motor.posparto(p);
-    let cuerpo = '';
-    if (s.tipo === 'bloqueo') cuerpo = `<section class="sec">${bloqueo(s)}</section>`;
-    else if (s.tipo === 'cardio') cuerpo = `<section class="sec col"><h2>${s.titulo}, ${s.min} minutos</h2><p>${s.sub}</p>${bloques(s.bl, -1)}<div class="lista">${agrupa(s.bl).map(b => `<div class="lin"><span class="t"><b>${b.t}</b></span><span class="gramos">${b.x}</span></div>`).join('')}</div><button class="btn campo lleno" data-a="empezar">Empezar</button></section>`;
-    else cuerpo = `<section class="sec col">${normal ? `<div class="chips">${['A', 'B', 'C'].map(l => `<button class="chip" data-a="letra" data-x="${l}" aria-pressed="${l === s.letra}">Sesión ${l}</button>`).join('')}</div>` : `<h2>${s.titulo}</h2>`}<p>${s.sub}${normal && s.letra === letraToca(p) ? ' Es la que toca hoy.' : ''}</p>
-${p.lumbar && !s.suave ? `<details class="aviso"><summary>Antes: activación lumbar, 8 minutos</summary><div class="lista">${Datos.LUMBAR.map(([id, r]) => `<button class="lin ejer" data-a="ficha" data-x="${id}"><span class="mini" style="background:none">${Figuras.quieta(EJ[id].fig)}</span><span class="t"><b>${EJ[id].n}</b><small>${r}, dos vueltas</small></span></button>`).join('')}</div></details>` : ''}
-<div class="lista">${s.ej.map(id => { const e = planEj(p, s, id); return `<button class="lin ejer" data-a="ficha" data-x="${id}"><span class="mini">${Figuras.quieta(EJ[id].fig)}</span><span class="t"><b>${EJ[id].n}</b><small>${presTxt(id, e.pres)}</small></span><span class="gramos">${cargaTxt(id, e.carga, s.sinPeso)}</span></button>`; }).join('')}</div>
-${s.nota ? `<p class="aviso">${s.nota}</p>` : ''}<button class="btn campo lleno" data-a="empezar">Empezar</button></section>`;
-    return `<div class="cab-c">${barraSup(p)}<div class="ancho" style="padding-bottom:22px"><h1>Entreno</h1><p>${nuevoEsp ? 'Adaptado a tu situación' : `Objetivo: ${Motor.OBJ[p.objetivo].n.toLowerCase()}`}</p></div></div>
-<div class="ancho" style="padding-top:18px">${db.enCurso && db.enCurso.p === p.id ? `<div class="aviso" style="margin-bottom:18px"><b>Tienes un entreno a medias</b><button class="btn lleno" data-a="seguir">Seguir entrenando</button></div>` : ''}<div class="chips">${['casa', 'parque', 'bici'].filter(k => k !== 'bici' || db.material.bici).map(k => `<button class="chip" data-a="lugar" data-x="${k}" aria-pressed="${k === lugar}">${Motor.TIPOS[k].c}</button>`).join('')}</div>
-${cuerpo}
-${s.suave || s.tipo === 'bloqueo' ? `<section class="sec"><h3>Para y llama a tu matrona o a urgencias si notas</h3><ul class="pt" style="margin-top:10px">${Datos.PARAR.map(x => `<li>${x}</li>`).join('')}</ul></section>` : ''}</div>`;
-  };
-  const agrupa = bl => { const r = []; for (let i = 0; i < bl.length; i++) { let n = 1; if (bl[i + 1]) while (bl[i + n * 2] && bl[i + n * 2].t === bl[i].t && bl[i + n * 2 + 1]?.t === bl[i + 1].t) n++; if (n > 1) { r.push({ t: `${n} veces: ${bl[i].t.toLowerCase()} y ${bl[i + 1].t.toLowerCase()}`, x: `${bl[i].min} + ${bl[i + 1].min} min` }); i += n * 2 - 1; } else r.push({ t: bl[i].t, x: bl[i].min + ' min' }); } return r; };
-  const bloques = (bl, act) => `<div class="bloques" aria-hidden="true">${bl.map((b, i) => `<i class="${i < act ? 'h' : i === act || act < 0 && b.e === 3 ? 'a' : ''}" style="flex:${b.min};height:${b.e * 33}%"></i>`).join('')}</div>`;
-
   const vistaProgreso = p => {
-    const c = Motor.correccion(p), t = Motor.tendencia(p.pesos), g = Motor.gestacion(p), ult = p.pesos[p.pesos.length - 1];
-    const sem = [...Array(8)].map((_, i) => { const d = Motor.aFecha(Motor.hoy()); const lun = Motor.mas(Motor.hoy(), -((d.getDay() + 6) % 7) - 7 * (7 - i)); return { lun, n: new Set(p.entrenos.filter(e => e.f >= lun && e.f < Motor.mas(lun, 7)).map(e => e.f)).size }; });
-    const mx = Math.max(3, ...sem.map(s => s.n));
-    const marcas = Object.keys(EJ).map(id => { const h = Motor.historial(p, id, false, true); if (!h.length || ['corporal', 'goma'].includes(EJ[id].eq) && !h.some(x => x.series.some(s => s.r))) return null; const top = s => Math.max(...s.series.map(x => x.kg || 0)), reps = s => Math.max(...s.series.map(x => x.r)); const u = h[h.length - 1], a = h[0]; return { id, n: h.length, u: EJ[id].eq === 'corporal' || EJ[id].eq === 'goma' ? `${reps(u)} ${EJ[id].seg ? 's' : 'reps'}` : `${Motor.n1(top(u))} kg × ${reps(u)}`, a: h.length < 2 ? 'primera vez' : EJ[id].eq === 'corporal' || EJ[id].eq === 'goma' ? `empezaste con ${reps(a)}` : `empezaste con ${Motor.n1(top(a))} kg` }; }).filter(Boolean);
+    const c = Motor.correccion(p), t = Motor.tendencia(p.pesos), ult = p.pesos[p.pesos.length - 1], h = Motor.hoy(), esp = Plan.especial(p);
+    const lun = Motor.mas(h, -((Motor.aFecha(h).getDay() + 6) % 7)), sem = Array.from({ length: 7 }, (_, i) => { const f = Motor.mas(lun, i); return f > h ? null : Plan.pilares(p, f, tipoDia(p, f), objetivoDe(p, f), sumar(diarioDe(p, f))); });
+    const vol = Object.entries(Plan.semanaMusculo(p)).filter(([m]) => m !== 'cardio').sort((a, b) => b[1] - a[1]), py = Egipto.piramide(p.entrenos.length), sn = Plan.sueno(p);
+    const sinKg = id => !['barra', 'par', 'una'].includes(EJ[id]?.eq);
+    const ids = [...new Set(p.entrenos.flatMap(e => Object.keys(e.ej || {})))].filter(id => EJ[id] && EJ[id].rol !== 'mov'), marcas = ids.map(id => { const l = Motor.historial(p, id, false, true), top = s => Math.max(...s.series.map(x => x.kg || 0)), reps = s => Math.max(...s.series.map(x => x.r)), u = l[l.length - 1], a = l[0]; return { id, f: u.f, u: sinKg(id) ? `${reps(u)} ${EJ[id].seg ? 's' : 'reps'}` : `${Motor.n1(top(u))} kg × ${reps(u)}`, a: l.length < 2 ? 'Primera vez' : `Empezaste con ${sinKg(id) ? reps(a) : Motor.n1(top(a)) + ' kg'}` }; }).sort((a, b) => a.f < b.f ? 1 : -1);
     const msg = {
       embarazo: 'En el embarazo la app no corrige calorías por la báscula. La ganancia de peso la valora tu matrona en cada control.',
       faltan: 'Con cuatro pesajes repartidos en dos semanas, la app compara tu ritmo real con el previsto y ajusta las calorías. La fórmula acierta de media, no contigo en concreto.',
@@ -249,12 +168,15 @@ ${s.suave || s.tipo === 'bloqueo' ? `<section class="sec"><h3>Para y llama a tu 
       espera: `Ya se ajustaron hace poco. Se revisa otra vez en ${c.dias} días.`,
       bien: 'Vas al ritmo previsto. No hay que tocar nada.'
     }[c.estado];
-    return `<div class="cab-c">${barraSup(p)}<div class="ancho" style="padding-bottom:22px"><h1>${ult ? Motor.n1(ult.kg) + ' kg' : 'Progreso'}</h1><p>${t ? `${t.kgSem >= 0 ? 'Subes' : 'Bajas'} ${Motor.n1(Math.abs(t.kgSem))} kg por semana, media de las últimas cuatro` : ult ? `Último pesaje: ${fechaTxt(ult.f).toLowerCase()}` : ''}</p></div></div>
-<div class="ancho"><section class="sec col" style="border:0">${grafica(p)}${cajaPeso()}</section>
-<section class="sec col"><h2>Ajuste de calorías</h2>${c.estado === 'cambiar' ? `<p>${c.por} Propuesta: <b>${c.k > 0 ? '+' : '−'}${Math.abs(c.k)} kcal al día</b>.</p><button class="btn campo lleno" data-a="corregir" data-x="${c.k}">Aplicar el cambio</button>` : `<p>${msg}</p>`}${p.ajuste ? `<p class="gris peq">Corrección acumulada: ${p.ajuste > 0 ? '+' : '−'}${Math.abs(p.ajuste)} kcal. <button class="enlace" data-a="quitarAjuste">Quitarla</button></p>` : ''}</section>
-<section class="sec col"><h2>Días de entreno por semana</h2><div class="semanas">${sem.map((s, i) => `<div><b>${s.n || ''}</b><i style="height:${s.n / mx * 70}px"></i><span>${i === 7 ? 'esta' : Motor.aFecha(s.lun).getDate() + '/' + (Motor.aFecha(s.lun).getMonth() + 1)}</span></div>`).join('')}</div></section>
-<section class="sec"><h2>Marcas</h2>${marcas.length ? `<div class="lista">${marcas.map(x => `<div class="lin"><span class="t"><b>${EJ[x.id].n}</b><small>${x.a}</small></span><span class="gramos">${x.u}</span></div>`).join('')}</div>` : '<p class="gris" style="margin-top:8px">Cuando guardes tu primer entreno, aquí verás cuánto has subido en cada ejercicio.</p>'}</section>
-${p.entrenos.length ? `<section class="sec"><h2>Últimos entrenos</h2><div class="lista">${p.entrenos.slice(-8).reverse().map(e => `<button class="lin" data-a="verEntreno" data-x="${e.id}"><span class="t"><b>${esc(e.titulo)}</b><small>${fechaTxt(e.f)}</small></span><span class="gris">${e.min || '?'} min</span></button>`).join('')}</div></section>` : ''}</div>`;
+    const cel = (x, k) => `<i class="${!x ? 'f' : x[k].ok && (k !== 'entreno' || x[k].hecho || !x[k].toca) ? 's' : x[k].v > .3 && k !== 'entreno' ? 'm' : ''}"></i>`;
+    return `<div class="cab-c">${barraSup(p)}<div class="ancho" style="padding-bottom:22px"><h1>${ult ? Motor.n1(ult.kg) + ' kg' : 'Progreso'}</h1><p>${t ? `${t.kgSem >= 0 ? 'Subes' : 'Bajas'} ${Motor.n1(Math.abs(t.kgSem))} kg por semana, media de las últimas cuatro` : ult ? `Último pesaje: ${fechaTxt(ult.f).toLowerCase()}` : ''}</p></div></div><div class="greca"></div>
+<div class="ancho"><section class="sec sin col"><h2>Tu semana en equilibrio</h2><div class="rejilla" role="img" aria-label="Comida, entreno y descanso de lunes a domingo"><span></span>${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => `<span>${d}</span>`).join('')}${[['comida', 'Comida'], ['entreno', 'Entreno'], ['descanso', 'Descanso']].map(([k, n]) => `<span class="n">${n}</span>${sem.map(x => cel(x, k)).join('')}`).join('')}</div><p class="peq gris">Dorado: pilar cumplido.${sn ? ` Duermes ${Motor.n1(Math.round(sn.media * 10) / 10)} horas de media.` : ' Apunta cómo duermes en Hoy para completarlo.'}</p></section>
+<section class="sec col"><h2>Tu pirámide</h2>${py.svg}<p>${p.entrenos.length ? `${pl(p.entrenos.length, 'entreno', 'entrenos')}${py.hechas ? `, ${pl(py.hechas, 'pirámide completa', 'pirámides completas')}` : ''}. ${py.faltan === 1 ? 'Falta 1 bloque' : `Faltan ${py.faltan} bloques`} para cerrar esta.` : 'Cada entreno pone un bloque.'}</p></section>
+<section class="sec col"><h2>Peso</h2>${grafica(p)}${cajaPeso()}${c.estado === 'cambiar' ? `<div class="aviso"><p>${c.por} Propuesta: <b>${c.k > 0 ? '+' : '−'}${Math.abs(c.k)} kcal al día</b>.</p><button class="btn peque" data-a="corregir" data-x="${c.k}">Aplicar el cambio</button></div>` : `<p class="peq gris">${msg}</p>`}${p.ajuste ? `<p class="gris peq">Corrección acumulada: ${p.ajuste > 0 ? '+' : '−'}${Math.abs(p.ajuste)} kcal. <button class="enlace" data-a="quitarAjuste">Quitarla</button></p>` : ''}</section>
+<section class="sec col"><h2>Series por músculo, 7 días</h2>${vol.length ? `<div class="barras">${vol.map(([m, n]) => `<span>${Datos.MUSCULOS[m]}</span><i style="--w:${Math.min(100, n / 20 * 100)}%;--col:${n >= 10 || esp ? 'var(--oro)' : 'var(--turq)'}"></i><b>${Motor.n1(n)}</b>`).join('')}</div><p class="peq gris">${esp ? 'En tu situación no hay objetivo de volumen.' : 'Entre 10 y 20 por semana es la zona que mejor funciona para ganar músculo. Los músculos que ayudan cuentan media serie.'}</p>` : '<p class="gris">Aquí verás qué músculos trabajas más y cuáles se quedan atrás.</p>'}</section>
+${esp ? '' : `<section class="sec col"><h2>Tu nivel</h2>${E.barrasNivel(p)}<button class="btn sec2 lleno" data-a="prueba">${(p.pruebas || []).length ? 'Repetir la prueba' : 'Hacer la prueba de nivel'}</button></section>`}
+${marcas.length ? `<section class="sec"><h2>Marcas</h2><div class="lista">${marcas.slice(0, ui.marcas ? 99 : 6).map(x => `<button class="lin" data-a="ficha" data-x="${x.id}"><span class="t"><b>${E.nom(x.id)}</b><small>${x.a}</small></span><span class="gramos">${x.u}</span></button>`).join('')}</div>${marcas.length > 6 && !ui.marcas ? '<button class="enlace" data-a="masMarcas">Ver todas</button>' : ''}</section>` : ''}
+${p.entrenos.length ? `<section class="sec"><h2>Últimos entrenos</h2><div class="lista">${p.entrenos.slice(-6).reverse().map(e => `<button class="lin" data-a="verEntreno" data-x="${e.id}"><span class="t"><b>${esc(e.titulo)}</b><small>${fechaTxt(e.f)}</small></span><span class="gris">${e.min || '?'} min</span></button>`).join('')}</div></section>` : ''}</div>`;
   };
   const grafica = p => {
     const d = p.pesos.slice(-40); if (d.length < 2) return '<p class="gris">Apunta tu peso dos o tres veces por semana y aquí verás la línea.</p>';
@@ -290,8 +212,8 @@ ${p.entrenos.length ? `<section class="sec"><h2>Últimos entrenos</h2><div class
       ['Academy of Nutrition and Dietetics: perder peso con lactancia', 'https://eatright.org/health/pregnancy/breast-feeding/losing-weight-while-breastfeeding']
     ].map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul><div class="grupo"><p>Son estimaciones propias de la app: el gasto de cada sesión, las 250 kcal de la lactancia mixta, los pesos de partida y el reparto entre comidas.</p><p>La app orienta. No sustituye a tu matrona, tu médico o un dietista.</p></div>`,
     personas: () => cabeza('¿Quién eres?') + `<div class="ops">${db.perfiles.map(p => `<button class="op" data-a="persona" data-x="${p.id}" aria-pressed="${p.id === db.activo}"><span class="muestra" data-color="${p.color}"></span><span class="t"><b>${esc(p.nombre)}</b><small>${Motor.gestacion(p) ? 'Embarazo' : Motor.posparto(p) ? 'Posparto' : Motor.OBJ[p.objetivo].n}</small></span></button>`).join('')}</div><div class="grupo"><button class="btn lleno" data-a="editar">Editar la ficha de ${esc(P().nombre)}</button><button class="btn sec2 lleno" data-a="nueva">Añadir persona</button></div>`,
-    ajustes: () => cabeza('Ajustes') + `<div class="lista">${[['editar', '', 'Tu ficha', 'Peso, altura, situación, objetivo y semana'], ['hoja', 'material', 'Material de casa', `${Motor.n1(Math.max(...Motor.cargas(db.material, 'barra').map(x => x.kg)))} kg como máximo en la barra`], ['hoja', 'alimentos', 'Vuestros alimentos', `${db.alimentos.length} guardados`], ...(nube.hay() ? [['hoja', 'nube', 'Copia en la nube', NUBE[nube.estado]]] : []), ['hoja', 'copia', 'Copia de seguridad', nube.correo ? 'Descargar o recuperar un archivo' : 'Los datos solo están en este móvil'], ['hoja', 'fuentes', 'Fuentes', 'De dónde salen los números']].map(([a, x, t, s]) => `<button class="lin" data-a="${a}" data-x="${x}"><span class="t"><b>${t}</b><small>${s}</small></span><span class="cambia">${ico('der')}</span></button>`).join('')}</div>${EN_CLAUDE ? '<p class="aviso">Esto es la vista previa. Los datos que metas aquí no pasan a la app instalada, salvo que los copies desde Copia de seguridad.</p>' : instalador ? '<button class="btn lleno" data-a="instalar">Instalar en el móvil</button>' : ''}`,
-    ficha: h => { const e = EJ[h.id]; return cabeza(e.n) + `<div class="escena" data-anima="${h.id}"></div><div class="grupo"><p class="gris">${e.mus}</p><ol class="pt">${e.pasos.map(x => `<li>${x}</li>`).join('')}</ol><p class="aviso">${e.ojo}</p><a class="enlace" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n + ' técnica correcta')}" target="_blank" rel="noopener">Buscar vídeos de este ejercicio</a></div>`; },
+    ajustes: () => cabeza('Ajustes') + `<div class="lista">${[['editar', '', 'Tu ficha', 'Peso, altura, situación, objetivo y semana'], ['hoja', 'material', 'Material', `${Motor.n1(Math.max(...Motor.cargas(db.material, 'barra').map(x => x.kg)))} kg como máximo en la barra`], ['hoja', 'alimentos', 'Vuestros alimentos', `${db.alimentos.length} guardados`], ...(nube.hay() ? [['hoja', 'nube', 'Copia en la nube', NUBE[nube.estado]]] : []), ['hoja', 'copia', 'Copia de seguridad', nube.correo ? 'Descargar o recuperar un archivo' : 'Los datos solo están en este móvil'], ['hoja', 'fuentes', 'Fuentes', 'De dónde salen los números']].map(([a, x, t, s]) => `<button class="lin" data-a="${a}" data-x="${x}"><span class="t"><b>${t}</b><small>${s}</small></span><span class="cambia">${ico('der')}</span></button>`).join('')}</div>${EN_CLAUDE ? '<p class="aviso">Esto es la vista previa. Los datos que metas aquí no pasan a la app instalada, salvo que los copies desde Copia de seguridad.</p>' : INSTALADA() ? '' : '<div class="aviso"><b>La estás usando desde el navegador</b><p class="peq">Si la instalas, tiene su propio icono y se abre a pantalla completa. Si ya ves su icono en el móvil, ábrela desde ahí.</p><button class="btn peque" data-a="instalar">Poner el icono en el móvil</button></div>'}`,
+    instalar: () => cabeza('Poner el icono en el móvil') + `<ol class="pt"><li>Pulsa el menú de Chrome, los tres puntos de arriba a la derecha.</li><li>Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.</li><li>Si el menú dice <b>Abrir Kilo</b>, ya está instalada: búscala entre tus aplicaciones.</li></ol><p class="aviso" style="margin-top:16px">En un Xiaomi, si no aparece el icono: Ajustes, Aplicaciones, Chrome, Otros permisos, y permite los accesos directos en la pantalla de inicio.</p>`,
     opciones: h => { const p = P(), n = Motor.COMIDAS[h.i], s = seleccion(p, n), otro = { prot: s.hidr, hidr: s.prot }[h.hueco]; return cabeza({ prot: 'Proteína', hidr: 'Hidrato', grasa: 'Grasa' }[h.hueco] + ' de ' + n.toLowerCase()) + `<div class="ops">${PLATO[n][h.hueco].filter(x => x !== otro).map(x => op('elegir', `${h.i},${h.hueco},${x}`, x === s[h.hueco], G[x].n, G[x].e)).join('')}</div>`; },
     anadir: h => cabeza('Añadir a ' + Motor.COMIDAS[h.i].toLowerCase()) + `<input type="text" id="buscar" placeholder="Busca un alimento" autocomplete="off" aria-label="Buscar alimento" value="${esc(h.q || '')}"><div class="lista" id="res">${resultados(h.q || '', 'cantidad')}</div><div class="pie"><button class="btn sec2 lleno" data-a="crearAli">Crear alimento nuevo</button></div>`,
     alimentos: h => cabeza('Vuestros alimentos') + `<input type="text" id="buscar" placeholder="Busca un alimento" autocomplete="off" aria-label="Buscar alimento" value="${esc(h.q || '')}"><p class="peq gris" style="margin-top:10px">Los que vienen de serie son valores genéricos. Tócalos para poner los de tu etiqueta.</p><div class="lista" id="res">${resultados(h.q || '', 'editarAli')}</div><div class="pie"><button class="btn lleno" data-a="crearAli">Crear alimento nuevo</button></div>`,
@@ -308,9 +230,7 @@ ${p.entrenos.length ? `<section class="sec"><h2>Últimos entrenos</h2><div class
     },
     copia: () => cabeza('Copia de seguridad') + `<div class="grupo"><p>${nube.correo ? 'Ya tienes copia en la nube. Este archivo es una segunda red.' : 'Todo se guarda solo en este móvil. Si borras los datos de Chrome o cambias de teléfono, se pierde. Haz una copia de vez en cuando.'}</p>${EN_CLAUDE ? '' : '<button class="btn lleno" data-a="descargar">Descargar copia</button>'}<button class="btn ${EN_CLAUDE ? '' : 'sec2'} lleno" data-a="copiar">Copiar como texto</button></div><div class="grupo"><h3>Recuperar una copia</h3><p>Sustituye todo lo que hay ahora.</p><label class="btn sec2 lleno" for="arch">Elegir archivo</label><input type="file" id="arch" accept=".json,application/json" hidden><textarea id="pega" placeholder="O pega aquí el texto de la copia" aria-label="Texto de la copia"></textarea><button class="btn sec2 lleno" data-a="pegar">Recuperar desde el texto</button></div>`,
     confirma: h => cabeza(h.tit) + `<p>${h.d}</p><div class="pie"><button class="btn peligro lleno" data-a="siConfirma">${h.si}</button><button class="btn sec2 lleno" data-a="cerrar">Cancelar</button></div>`,
-    entreno: h => { const e = P().entrenos.find(x => x.id === h.id); return cabeza(esc(e.titulo)) + `<p class="gris">${fechaTxt(e.f)}, ${e.min || '?'} minutos</p><div class="lista">${Object.entries(e.ej || {}).map(([id, s]) => `<div class="lin"><span class="t"><b>${EJ[id].n}</b><small>${s.map(x => (x.kg ? Motor.n1(x.kg) + ' kg × ' : '') + x.r).join(', ')}</small></span></div>`).join('')}</div><div class="pie"><button class="btn peligro lleno" data-a="borrarEntreno" data-x="${e.id}">Borrar este entreno</button></div>`; },
-    persona: h => fichaPersona(h),
-    entrenar: h => pantallaEntreno(h)
+    persona: h => fichaPersona(h)
   };
 
   const resultados = (q, a) => {
@@ -336,7 +256,7 @@ ${p.entrenos.length ? `<section class="sec"><h2>Últimos entrenos</h2><div class
   const fichaPersona = h => {
     const b = h.b, emb = b.sexo === 'm' && b.situacion === 'embarazo', pos = b.sexo === 'm' && b.situacion === 'posparto';
     return cabeza(h.id ? 'Tu ficha' : 'Ficha nueva') + `
-<div class="grupo">${campo('nombre', 'Nombre', b.nombre)}<div class="col"><h3>Tu color</h3><div class="fila">${['azul', 'rojo', 'amarillo', 'verde'].map(c => `<button class="muestra" data-color="${c}" data-a="pf" data-x="color,${c}" aria-pressed="${b.color === c}" aria-label="${c}"></button>`).join('')}</div></div>
+<div class="grupo">${campo('nombre', 'Nombre', b.nombre)}<div class="col"><h3>Tu color</h3><div class="fila">${[['azul', 'Lapislázuli'], ['rojo', 'Cornalina'], ['amarillo', 'Bronce'], ['verde', 'Malaquita']].map(([c, nc]) => `<button class="muestra" data-color="${c}" data-a="pf" data-x="color,${c}" aria-pressed="${b.color === c}" aria-label="${nc}"></button>`).join('')}</div></div>
 <div class="col"><h3>Sexo</h3><div class="chips">${[['h', 'Hombre'], ['m', 'Mujer']].map(([k, t]) => `<button class="chip" data-a="pf" data-x="sexo,${k}" aria-pressed="${b.sexo === k}">${t}</button>`).join('')}</div><p class="ayuda">La fórmula usa una constante distinta para cada uno.</p></div>
 ${fechaC('nacimiento', 'Fecha de nacimiento', b.nacimiento)}<div class="dos">${campo('altura', 'Altura', b.altura, 'cm')}${campo('peso', 'Peso actual', b.peso, 'kg')}</div></div>
 ${b.sexo === 'm' ? `<div class="grupo"><h3>Situación</h3><div class="ops">${op('pf', 'situacion,normal', b.situacion === 'normal', 'Ninguna especial')}${op('pf', 'situacion,embarazo', emb, 'Embarazo')}${op('pf', 'situacion,posparto', pos, 'Posparto o lactancia')}</div>
@@ -369,63 +289,10 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
     return e;
   };
 
-  /* ================= Entrenar ================= */
-  let bucle = null, crono = null, audio = null, bloqueoP = null;
-  const pitar = (n = 2) => { try { navigator.vibrate?.([250, 120, 250]); } catch { } try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); for (let i = 0; i < n; i++) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .28; o.frequency.value = 880; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); } } catch { } };
-  const despierta = async () => { try { bloqueoP = await navigator.wakeLock?.request('screen'); } catch { } };
-  const reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-  const empezar = () => {
-    const p = P(), tipoHoy = tipoDia(p, Motor.hoy()), lugar = ui.lugar || (['casa', 'parque', 'bici'].includes(tipoHoy) ? tipoHoy : 'casa'), s = sesionDe(p, lugar, ui.letra);
-    const base = { p: p.id, f: Motor.hoy(), t0: Date.now(), titulo: s.titulo, lugar, suave: !!s.suave, tipo: s.tipo };
-    if (s.tipo === 'cardio') db.enCurso = { ...base, ses: lugar, bl: s.bl, fig: s.fig, i: 0, resta: s.bl[0].min * 60, fin: null };
-    else {
-      const prep = p.lumbar && !s.suave ? Datos.LUMBAR.map(([id, r]) => ({ id, prep: r })) : [];
-      db.enCurso = { ...base, ses: s.ses, i: 0, nota: s.nota || '', ejs: [...prep, ...s.ej.map(id => { const e = planEj(p, s, id), h = Motor.historial(p, id, !!s.suave), u = h[h.length - 1]?.series; return { id, pres: e.pres, carga: e.carga, sinPeso: e.sinPeso, series: Array.from({ length: e.pres.series }, (_, i) => ({ r: e.carga.sube || !u ? e.pres.min : Motor.lim((u[i] || u[u.length - 1]).r, 1, 99), ok: false })) }; })] };
-    }
-    guardar(); abrir({ t: 'entrenar' });
-  };
-  const pantallaEntreno = () => {
-    const c = db.enCurso; if (!c) return '';
-    const arriba = (n, i) => `<div class="arriba"><div class="ancho barra-s"><button class="ico" data-a="cerrar" aria-label="Salir y seguir luego">${ico('x')}</button><div class="pasos" aria-label="${i + 1} de ${n}">${Array.from({ length: n }, (_, k) => `<i class="${k < i ? 'h' : k === i ? 'a' : ''}"></i>`).join('')}</div><span style="width:44px;text-align:end">${i + 1}/${n}</span></div></div>`;
-    if (c.tipo === 'cardio') {
-      if (c.i >= c.bl.length) return `<div class="ent">${arriba(c.bl.length, c.bl.length - 1)}<div class="ancho col" style="align-content:center"><h1>Terminado</h1><p>${c.titulo}, ${c.bl.reduce((s, b) => s + b.min, 0)} minutos.</p></div><div class="bajo"><div class="ancho" style="padding-block:14px"><button class="btn campo lleno" data-a="terminar">Guardar entreno</button></div></div></div>`;
-      const b = c.bl[c.i], sig = c.bl[c.i + 1];
-      return `<div class="ent">${arriba(c.bl.length, c.i)}<div><div class="escena" data-anima="${c.fig}"></div><div class="ancho col" style="padding-block:18px"><h1 style="text-align:center">${b.t}</h1><div class="num reloj" id="reloj">${reloj(restaCardio(c))}</div>${bloques(c.bl, c.i)}<p class="gris" style="text-align:center">${['', 'Muy cómodo', 'Puedes hablar en frases cortas', 'Fuerte: apenas puedes hablar'][b.e]}${sig ? `. Después: ${sig.t.toLowerCase()}, ${sig.min} min` : ''}</p></div></div><div class="bajo"><div class="ancho dos" style="padding-block:14px"><button class="btn campo" data-a="pausa">${c.fin ? 'Pausar' : c.resta < b.min * 60 || c.i ? 'Seguir' : 'Empezar'}</button><button class="btn sec2" data-a="saltar">Siguiente</button></div></div></div>`;
-    }
-    const n = c.ejs.length;
-    if (c.i >= n) { const h = c.ejs.filter(e => e.series?.some(s => s.ok)).length; return `<div class="ent">${arriba(n, n - 1)}<div class="ancho col" style="align-content:center;padding-block:30px"><h1>${h ? 'Buen trabajo' : 'No has marcado ninguna serie'}</h1><p>${h ? `${pl(h, 'ejercicio', 'ejercicios')} y ${pl(c.ejs.reduce((s, e) => s + (e.series?.filter(x => x.ok).length || 0), 0), 'serie', 'series')} en ${pl(Math.max(1, Math.round((Date.now() - c.t0) / 6e4)), 'minuto', 'minutos')}.` : 'Vuelve atrás y marca las que hayas hecho.'}</p>${c.nota ? `<p class="aviso">${c.nota}</p>` : ''}</div><div class="bajo"><div class="ancho col" style="padding-block:14px"><button class="btn campo lleno" data-a="terminar" ${h ? '' : 'disabled'}>Guardar entreno</button><div class="dos"><button class="btn sec2" data-a="paso" data-x="-1">Volver</button><button class="btn peligro" data-a="descartar">Descartar</button></div></div></div></div>`; }
-    const x = c.ejs[c.i], e = EJ[x.id];
-    const nav = `<div class="bajo"><div id="crono"></div><div class="ancho dos" style="padding-block:12px"><button class="btn sec2" data-a="paso" data-x="-1" ${c.i ? '' : 'disabled'}>Anterior</button><button class="btn ${x.prep || x.series.every(s => s.ok) ? 'campo' : 'sec2'}" data-a="paso" data-x="1">${c.i === n - 1 ? 'Terminar' : 'Siguiente'}</button></div></div>`;
-    const como = `<details ${x.prep ? 'open' : ''}><summary>Cómo se hace</summary><ol class="pt">${e.pasos.map(t => `<li>${t}</li>`).join('')}</ol></details><p class="peq gris">${e.ojo}</p>`;
-    if (x.prep) return `<div class="ent">${arriba(n, c.i)}<div><div class="escena" data-anima="${x.id}"></div><div class="ancho col" style="padding-block:18px"><p class="gris">Activación lumbar</p><h1>${e.n}</h1><p>${x.prep}, dos vueltas</p>${como}</div></div>${nav}</div>`;
-    const lista = ['corporal', 'goma'].includes(e.eq) || x.sinPeso ? null : Motor.cargas(db.material, e.eq, e.rusa), ix = lista ? lista.findIndex(y => Math.abs(y.kg - x.carga.kg) < .01) : x.carga.goma ?? -1;
-    const ult = lista ? lista.length - 1 : db.material.gomas.length - 1;
-    const carga = e.eq === 'corporal' || x.sinPeso ? '' : `<div class="carga"><button class="mm" data-a="kg" data-x="-1" aria-label="Menos carga" ${ix <= 0 ? 'disabled' : ''}>−</button><div><div class="num">${cargaTxt(x.id, x.carga)}</div><p class="peq gris">${montajeTxt(x.id, x.carga)}</p></div><button class="mm" data-a="kg" data-x="1" aria-label="Más carga" ${ix >= ult ? 'disabled' : ''}>+</button></div>${lista ? dibujoDiscos(x.id, x.carga) : ''}`;
-    return `<div class="ent">${arriba(n, c.i)}<div><div class="escena" data-anima="${x.id}"></div><div class="ancho col" style="padding-block:18px"><div><h1>${e.n}</h1><p class="gris">${presTxt(x.id, x.pres)}. ${e.mus}.</p></div>${carga}${x.carga.nota ? `<p class="aviso peq">${x.carga.nota}</p>` : ''}
-<div>${x.series.map((s, i) => `<div class="serie"><span>Serie ${i + 1}</span><span class="rep"><button class="mm" data-a="rep" data-x="${i},-1" aria-label="Menos">−</button><b>${s.r}${x.pres.unidad === 's' ? ' s' : ''}</b><button class="mm" data-a="rep" data-x="${i},1" aria-label="Más">+</button></span><button class="hecho" data-a="hecha" data-x="${i}" aria-pressed="${s.ok}" aria-label="Serie ${i + 1} hecha">${ico('ok')}</button></div>`).join('')}</div>${como}</div></div>${nav}</div>`;
-  };
-  const restaCardio = c => c.fin ? Math.max(0, (c.fin - Date.now()) / 1000) : c.resta;
-  const pintaCrono = () => {
-    const d = $('#crono'); if (!d) return;
-    if (!crono) { d.innerHTML = ''; return; }
-    const s = Math.max(0, Math.ceil((crono.fin - Date.now()) / 1000));
-    if (!d.firstChild) d.innerHTML = `<div class="crono"><div class="fila entre" style="max-width:564px;margin:auto"><span class="num" id="cr-n"></span><span class="crece">${crono.t}</span><button class="ico" data-a="cr" data-x="15" style="width:52px">+15</button><button class="ico" data-a="cr" data-x="0" aria-label="Quitar">${ico('x')}</button></div></div>`;
-    $('#cr-n').textContent = reloj(s);
-    if (!s) { crono = null; pitar(); pintaCrono(); }
-  };
-  const tic = () => {
-    clearInterval(bucle);
-    bucle = setInterval(() => {
-      if (ui.hoja?.t !== 'entrenar') { if (!crono) clearInterval(bucle); else if (Date.now() >= crono.fin) { crono = null; pitar(); } return; }
-      pintaCrono();
-      const c = db.enCurso;
-      if (c?.tipo === 'cardio' && c.fin) {
-        const r = restaCardio(c), el = $('#reloj'); if (el) el.textContent = reloj(Math.ceil(r));
-        if (r <= 0) { const atraso = c.fin; c.i++; if (c.i < c.bl.length) { c.resta = c.bl[c.i].min * 60; c.fin = atraso + c.resta * 1000; pitar(c.bl[c.i].e === 3 ? 3 : 2); } else { c.fin = null; pitar(4); } guardar(); pintaHoja(); }
-      }
-    }, 250);
-  };
+  /* ================= Entreno (entreno.js) ================= */
+  const K = { get db() { return db; }, P, ui, esc, num, n0, ico, pl, $, guardar, brindis, fechaTxt, tipoDia, cabeza, op, campo, barraSup, objetivoDe, diarioDe, sumar, registra, sinGuardar: () => sinGuardar, abrir: h => abrir(h), cerrar: () => cerrar(), pintar: () => pintar(), pintaHoja: a => pintaHoja(a) };
+  const E = crearEntreno(K);
+  Object.assign(HOJAS, E.HOJAS);
 
   /* ================= Pintar ================= */
   const app = $('#app'), capa = $('#capa');
@@ -434,41 +301,45 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
     const p = P();
     document.documentElement.dataset.color = p?.color || 'azul';
     const tc = getComputedStyle(document.documentElement).getPropertyValue('--campo').trim(); $('meta[name=theme-color]')?.setAttribute('content', tc);
-    if (!p) { app.innerHTML = `<div class="portada"><div class="ancho" style="width:100%"><h1>Kilo</h1><p style="font-size:19px;margin-top:14px">Lo que tienes que comer y lo que tienes que levantar hoy, según tu cuerpo, tu momento y los discos que hay en casa.</p></div><div class="ancho" style="width:min(340px,86vw);padding:0">${Figuras.quieta(EJ.rdl.fig).replace('class="fig"', 'class="fig" style="--mono:var(--sobre);--activo:var(--sobre);--lejos:var(--sobre);--linea:color-mix(in srgb,var(--sobre) 50%,transparent)"')}</div><div class="ancho col" style="width:100%"><button class="btn lleno" data-a="nueva">Crear mi ficha</button><button class="enlace" data-a="ejemplo">Verla con datos de ejemplo</button>${nube.hay() ? '<button class="enlace" data-a="hoja" data-x="nube">Ya la uso en otro móvil</button>' : ''}<button class="enlace" data-a="hoja" data-x="copia">Recuperar una copia</button></div></div>`; pintaHoja(); return; }
+    if (!p) { app.innerHTML = `<div class="cab-c portada"><div class="ancho" style="width:100%"><h1>Kilo</h1><p style="font-size:19px;margin-top:10px">Comida, entreno y descanso en la misma balanza.</p></div><img src="logo.svg" alt="Balanza de Anubis: una mancuerna en un platillo y comida en el otro" width="330" height="333"><div class="ancho col" style="width:100%"><button class="btn lleno" data-a="nueva">Crear mi ficha</button>${nube.hay() ? '<button class="enlace" data-a="hoja" data-x="nube">Ya la uso en otro móvil</button>' : ''}<button class="enlace" data-a="ejemplo">Verla con datos de ejemplo</button><button class="enlace" data-a="hoja" data-x="copia">Recuperar una copia</button></div></div>`; pintaHoja(); return; }
     db.activo = p.id;
-    const v = { hoy: vistaHoy, comida: vistaComida, entreno: vistaEntreno, progreso: vistaProgreso }[ui.tab];
+    const v = { hoy: vistaHoy, comida: vistaComida, entreno: E.vista, progreso: vistaProgreso }[ui.tab];
     app.innerHTML = `<main>${v(p)}</main><nav class="abajo" aria-label="Secciones"><div>${[['hoy', 'Hoy'], ['comida', 'Comida'], ['entreno', 'Entreno'], ['progreso', 'Progreso']].map(([k, t]) => `<button data-a="tab" data-x="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ico(k)}${t}</button>`).join('')}</div></nav>`;
-    const ti = $('.tipos', app), on = ti && $('[aria-pressed=true]', ti); if (on) ti.scrollLeft = on.offsetLeft - ti.offsetLeft - (ti.clientWidth - on.offsetWidth) / 2;
-    requestAnimationFrame(() => requestAnimationFrame(() => $$('.ar', app).forEach(c => c.style.strokeDashoffset = c.dataset.fin)));
+    $$('.desl', app).forEach(centra); Egipto.animar(app);
   };
+  // Deja a la vista la opción marcada en las filas que se deslizan
+  const centra = d => { const on = $('[aria-pressed=true]', d); if (on) d.scrollLeft = on.offsetLeft - d.offsetLeft - (d.clientWidth - on.offsetWidth) / 2; };
   const pintaHoja = (arribaDel = false) => {
     parar(); parar = () => { };
     const h = ui.hoja; if (!h) { capa.innerHTML = ''; document.body.style.overflow = ''; return; }
-    const vieja = $('.hoja', capa), y = vieja && !arribaDel ? vieja.scrollTop : 0, toda = h.t === 'entrenar', abiertos = vieja && !arribaDel ? $$('details', vieja).map(d => d.open) : [];
+    const vieja = $('.hoja', capa), y = vieja && !arribaDel ? vieja.scrollTop : 0, toda = ['entrenar', 'prueba'].includes(h.t), abiertos = vieja && !arribaDel ? $$('details', vieja).map(d => d.open) : [];
     capa.innerHTML = `<div class="velo" ${toda ? '' : 'data-a="fondo"'}><div class="hoja ${toda ? 'toda' : ''}" role="dialog" aria-modal="true" tabindex="-1" ${vieja ? 'style="animation:none"' : ''}>${HOJAS[h.t](h)}</div></div>`;
     document.body.style.overflow = 'hidden';
     const n = $('.hoja', capa); $$('details', n).forEach((d, i) => { if (i in abiertos) d.open = abiertos[i]; }); n.scrollTop = y; if (!vieja) n.focus({ preventScroll: true });
-    const an = $('[data-anima]', capa); if (an) parar = Figuras.animar(an, (EJ[an.dataset.anima] || CARDIO[an.dataset.anima]).fig);
-    if (toda) pintaCrono();
+    const an = $('[data-anima]', capa); if (an) parar = Figuras.animar(an, ...E.animable(an.dataset.anima));
+    $$('.desl', n).forEach(centra); E.trasPintar(h);
   };
   let saltaPop = 0;
-  const abrir = h => { const habia = !!ui.hoja; $('.brindis')?.remove(); if (!habia) { antes = document.activeElement?.dataset ? { a: document.activeElement.dataset.a, x: document.activeElement.dataset.x } : null; try { history.pushState({ hoja: 1 }, ''); } catch { } } else capa.innerHTML = ''; ui.hoja = h; pintaHoja(true); if (h.t === 'entrenar') { tic(); despierta(); } };
-  const cerrarYa = () => { if (ui.hoja?.t === 'persona' && !ui.hoja.id) ui.pend = ui.hoja.b; ui.hoja = null; pintaHoja(); bloqueoP?.release?.().catch(() => { }); bloqueoP = null; pintar(); if (antes?.a) $(`[data-a="${antes.a}"][data-x="${CSS.escape(antes.x || '')}"]`)?.focus({ preventScroll: true }); };
-  const cerrar = () => { if (!ui.hoja) return; cerrarYa(); try { if (history.state?.hoja) { saltaPop++; history.back(); } } catch { } };
-  addEventListener('popstate', () => { if (saltaPop) { saltaPop--; return; } if (ui.hoja) cerrarYa(); });
+  const abrir = h => { const habia = !!ui.hoja; $('.brindis')?.remove(); if (!habia) { antes = document.activeElement?.dataset ? { a: document.activeElement.dataset.a, x: document.activeElement.dataset.x } : null; try { history.pushState({ hoja: 1 }, ''); } catch { } } else capa.innerHTML = ''; ui.hoja = h; pintaHoja(true); if (h.t === 'entrenar') { E.tic(); E.despierta(); } };
+  const cerrarYa = () => {
+    const h = ui.hoja, padre = { postura: 'ejercicio', base: 'ejercicio', elegirEj: 'editor' }[h?.t]; // las ventanas auxiliares vuelven a la que las abrió
+    if (padre) { if (h.antes) h.b.fig = JSON.parse(h.antes); ui.hoja = { t: padre, b: h.b }; capa.innerHTML = ''; pintaHoja(true); return; }
+    if (ui.hoja?.t === 'persona' && !ui.hoja.id) ui.pend = ui.hoja.b; const vuelve = db.enCurso && ui.hoja?.curso; ui.hoja = vuelve ? { t: 'entrenar' } : null; if (vuelve) { capa.innerHTML = ''; pintaHoja(true); return; } pintaHoja(); E.duerme(); pintar(); if (antes?.a) $(`[data-a="${antes.a}"][data-x="${CSS.escape(antes.x || '')}"]`)?.focus({ preventScroll: true }); };
+  const cerrar = () => { if (!ui.hoja) return; cerrarYa(); if (ui.hoja) return; try { if (history.state?.hoja) { saltaPop++; history.back(); } } catch { } };
+  addEventListener('popstate', () => { if (saltaPop) { saltaPop--; return; } if (ui.hoja) { cerrarYa(); if (ui.hoja) try { history.pushState({ hoja: 1 }, ''); } catch { } } });
 
   /* ================= Acciones ================= */
   const apunta = (p, i, x) => { (p.diario[ui.fecha] ||= []).push({ id: Math.random().toString(36).slice(2, 9), t: i, ...x }); };
   const A = {
-    tab: x => { ui.tab = x; if (x !== 'comida') ui.fecha = Motor.hoy(); if (x === 'entreno') ui.letra = null; pintar(); scrollTo(0, 0); },
-    hoja: x => { const b = x === 'material' ? { b: borrMat(db.material) } : {}; abrir({ t: x, ...b }); },
-    cerrar, fondo: (x, el, ev) => { if (ev.target === el && !['persona', 'ali', 'material'].includes(ui.hoja.t)) cerrar(); },
-    irEntreno: () => { ui.lugar = null; ui.letra = null; ui.tab = 'entreno'; pintar(); scrollTo(0, 0); },
+    tab: x => { ui.tab = x; if (x !== 'comida') ui.fecha = Motor.hoy(); if (x === 'entreno') { ui.letra = ui.lugar = null; ui.ent = 'hoy'; } pintar(); scrollTo(0, 0); },
+    hoja: x => { const b = x === 'material' ? { b: borrMat(db.material) } : x === 'descanso' ? { b: { h: 7.5, e: 1, a: 0, ...P().chk?.[Motor.hoy()] } } : {}; abrir({ t: x, ...b }); },
+    cerrar, fondo: (x, el, ev) => { if (ev.target === el && !['persona', 'ali', 'material', 'editor', 'elegirEj', 'ejercicio', 'base', 'postura', 'entrenar', 'prueba'].includes(ui.hoja.t)) cerrar(); },
+    irEntreno: () => { ui.lugar = ui.letra = null; ui.ent = 'hoy'; ui.tab = 'entreno'; pintar(); scrollTo(0, 0); },
     irComida: x => { ui.tab = 'comida'; pintar(); $('#comida-' + x)?.scrollIntoView(); },
     tipo: x => { const p = P(); (p.dias ||= {})[ui.fecha] = x; guardar(); pintar(); },
-    dia: x => { ui.fecha = Motor.mas(ui.fecha, +x); ui.arcos = null; pintar(); },
-    lugar: x => { ui.lugar = x; pintar(); }, letra: x => { ui.letra = x; pintar(); },
-    persona: x => { db.activo = x; ui.arcos = null; ui.lugar = ui.letra = null; guardar(); cerrar(); },
+    dia: x => { ui.fecha = Motor.mas(ui.fecha, +x); pintar(); },
+    masMarcas: () => { ui.marcas = true; pintar(); },
+    persona: x => { db.activo = x; ui.lugar = ui.letra = null; guardar(); cerrar(); },
     nueva: () => abrir({ t: 'persona', b: ui.pend || fichaBorr() }),
     editar: () => abrir({ t: 'persona', id: P().id, b: fichaBorr(P()) }),
     pf: x => { const [k, v] = x.split(','), b = ui.hoja.b; b[k] = ['trabajo', 'nivel'].includes(k) ? Number(v) : v; if (k === 'situacion') { b.okMedico = false; if (v === 'posparto' && b.lactancia === 'no') b.lactancia = 'exclusiva'; } pintaHoja(); },
@@ -477,14 +348,14 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
       const b = ui.hoja.b, e = validaPersona(b);
       if (e.length) { $('#err').innerHTML = `<div class="aviso"><b>Falta algo</b><ul class="pt">${e.map(x => `<li>${x}</li>`).join('')}</ul></div>`; $('#err').scrollIntoView({ block: 'center' }); return; }
       let p = db.perfiles.find(x => x.id === ui.hoja.id);
-      if (!p) { p = { id: 'p' + Date.now().toString(36), pesos: [], entrenos: [], diario: {}, dias: {}, platos: {}, usos: {}, ajuste: 0 }; db.perfiles = db.perfiles.filter(x => !/^ej\d$/.test(x.id)); db.perfiles.push(p); } // al crear una ficha real se van las de ejemplo
+      if (!p) { p = { id: 'p' + Date.now().toString(36), pesos: [], entrenos: [], diario: {}, dias: {}, platos: {}, usos: {}, ajuste: 0, sesiones: [], pruebas: [], chk: {}, prog: { ini: Motor.hoy(), semilla: {}, cambios: {} } }; db.perfiles = db.perfiles.filter(x => !/^ej\d$/.test(x.id)); db.perfiles.push(p); } // al crear una ficha real se van las de ejemplo
       const cambiaObj = p.objetivo !== b.objetivo || p.situacion !== b.situacion || p.lactancia !== b.lactancia;
       for (const k of ['color', 'sexo', 'nacimiento', 'situacion', 'lactancia', 'tipoParto', 'okMedico', 'fpp', 'parto', 'trabajo', 'nivel', 'lumbar', 'semana']) p[k] = b[k];
       p.nombre = b.nombre.trim().slice(0, 30); p.altura = num(b.altura); p.objetivo = b.objetivo || 'mantener'; p.pesoPrevio = num(b.pesoPrevio) || null; p.protKg = num(b.protKg) || null;
       if (p.sexo === 'h') { p.situacion = 'normal'; p.lactancia = 'no'; p.parto = ''; }
       if (p.situacion !== 'posparto') p.lactancia = p.situacion === 'normal' ? 'no' : p.lactancia;
       if (cambiaObj) { p.ajuste = 0; p.ajusteF = null; }
-      ponPeso(p, num(b.peso)); p.tm = Date.now(); db.activo = p.id; ui.arcos = null; guardar(); cerrar(); ui.pend = null; brindis('Ficha guardada');
+      ponPeso(p, num(b.peso)); p.tm = Date.now(); db.activo = p.id; guardar(); cerrar(); ui.pend = null; brindis('Ficha guardada');
       try { navigator.storage?.persist?.(); } catch { }
     },
     borrarPersona: () => { const p = P(); abrir({ t: 'confirma', tit: 'Borrar ficha', d: 'Se borran su peso, su diario y sus entrenos. No se puede deshacer.', si: 'Borrar a ' + esc(p.nombre), hacer: () => { db.perfiles = db.perfiles.filter(x => x.id !== p.id); if (db.enCurso?.p === p.id) db.enCurso = null; db.activo = db.perfiles[0]?.id || null; } }); },
@@ -523,27 +394,6 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
     // Material
     mat: x => { ui.hoja.b[x] = !ui.hoja.b[x]; pintaHoja(); },
     guardarMat: () => { const m = matDe(ui.hoja.b); if (!(m.barra > 0) || !(m.mango >= 0)) { brindis('Pon cuánto pesa la barra'); return; } db.material = m; guardar(); cerrar(); brindis('Material guardado'); },
-    // Entreno
-    ficha: x => abrir({ t: 'ficha', id: x }),
-    empezar: () => { if (db.enCurso) { abrir({ t: 'confirma', tit: 'Entreno a medias', d: `Tienes sin terminar: ${esc(db.enCurso.titulo)}. Si empiezas otro, se pierde.`, si: 'Empezar uno nuevo', hacer: () => { db.enCurso = null; setTimeout(empezar, 60); } }); return; } empezar(); },
-    seguir: () => abrir({ t: 'entrenar' }),
-    paso: x => { const c = db.enCurso; c.i = Motor.lim(c.i + Number(x), 0, c.ejs.length); guardar(); pintaHoja(true); },
-    kg: x => { const c = db.enCurso, e = c.ejs[c.i], ej = EJ[e.id]; if (ej.eq === 'goma') e.carga = { goma: Motor.lim(e.carga.goma + Number(x), 0, db.material.gomas.length - 1) }; else { const l = Motor.cargas(db.material, ej.eq, ej.rusa); let i = l.findIndex(y => Math.abs(y.kg - e.carga.kg) < .01); e.carga = l[Motor.lim(i + Number(x), 0, l.length - 1)]; } guardar(); pintaHoja(); },
-    rep: x => { const [i, d] = x.split(',').map(Number), c = db.enCurso, e = c.ejs[c.i], s = e.series[i], k = e.pres.unidad === 's' ? 5 : 1; s.r = Motor.lim(s.r + d * k, 0, 300); guardar(); pintaHoja(); },
-    hecha: x => { const c = db.enCurso, e = c.ejs[c.i], s = e.series[+x]; s.ok = !s.ok; if (s.ok) { crono = e.series.every(y => y.ok) && c.i === c.ejs.length - 1 ? null : { fin: Date.now() + e.pres.desc * 1000, t: 'Descanso' }; try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { } tic(); } guardar(); pintaHoja(); },
-    cr: x => { if (+x) crono.fin += x * 1000; else crono = null; pintaCrono(); },
-    pausa: () => { const c = db.enCurso; if (c.fin) { c.resta = restaCardio(c); c.fin = null; } else { c.fin = Date.now() + c.resta * 1000; try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { } tic(); } guardar(); pintaHoja(); },
-    saltar: () => { const c = db.enCurso, iba = !!c.fin; c.i++; if (c.i < c.bl.length) { c.resta = c.bl[c.i].min * 60; c.fin = iba ? Date.now() + c.resta * 1000 : null; } else c.fin = null; guardar(); pintaHoja(true); },
-    terminar: () => {
-      const c = db.enCurso, p = db.perfiles.find(x => x.id === c.p), ej = {};
-      if (c.ejs) for (const e of c.ejs) { const s = (e.series || []).filter(x => x.ok && x.r > 0); if (s.length) ej[e.id] = s.map(x => ({ r: x.r, kg: e.carga.kg || 0, ...(e.carga.goma !== undefined && e.carga.goma !== null ? { goma: e.carga.goma } : {}) })); }
-      p.entrenos.push({ id: 'e' + Date.now().toString(36), f: c.f, ses: c.ses, titulo: c.titulo, suave: c.suave, min: Motor.lim(Math.round((Date.now() - c.t0) / 6e4), 1, 240), ej });
-      const t = tipoDia(p, c.f); if (t !== c.lugar) (p.dias ||= {})[c.f] = c.lugar;
-      db.enCurso = null; crono = null; ui.letra = ui.lugar = null; ui.tab = 'hoy'; ui.fecha = Motor.hoy(); guardar(); cerrar(); scrollTo(0, 0); brindis('Entreno guardado');
-    },
-    descartar: () => { db.enCurso = null; crono = null; guardar(); cerrar(); },
-    verEntreno: x => abrir({ t: 'entreno', id: x }),
-    borrarEntreno: x => { const p = P(); p.entrenos = p.entrenos.filter(e => e.id !== x); guardar(); cerrar(); },
     // Nube
     nubeEntrar: () => nube.entrar(), nubeSalir: () => nube.salir(),
     nubeBorrar: () => abrir({ t: 'confirma', tit: 'Borrar la copia', d: 'Se borra lo que hay en la nube y se cierra la sesión. Lo que hay en este móvil se queda.', si: 'Borrar de la nube', hacer: () => nube.borrar() }),
@@ -551,18 +401,27 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
     descargar: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })); a.download = `kilo-${Motor.hoy()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
     copiar: async () => { try { await navigator.clipboard.writeText(JSON.stringify(db)); brindis('Copia en el portapapeles. Pégala en una nota'); } catch { $('#pega').value = JSON.stringify(db); $('#pega').select(); brindis('Selecciona el texto de abajo y cópialo'); } },
     pegar: () => recupera($('#pega').value),
-    instalar: async () => { if (!instalador) return; instalador.prompt(); await instalador.userChoice; instalador = null; pintar(); },
+    instalar: async () => {
+      // Si Chrome ofrece instalar, se usa; si no (ya instalada, o ya se ofreció), se explica cómo
+      const i = instalador; instalador = null;
+      try { if (!i) throw 0; await i.prompt(); if ((await i.userChoice).outcome === 'accepted') { cerrar(); brindis('Instalando: el icono tarda unos segundos'); return; } } catch { }
+      abrir({ t: 'instalar' });
+    },
     ejemplo: () => { db.perfiles.push(...ejemplo()); db.activo = db.perfiles[0].id; guardar(); pintar(); scrollTo(0, 0); }
   };
-  const recupera = t => { try { const d = JSON.parse(t); if (!valido(d)) throw 0; db = { ...nuevo(), ...d }; ui.arcos = null; guardar(); cerrar(); brindis('Copia recuperada'); } catch { brindis('Ese texto no es una copia de esta app'); } };
+  Object.assign(A, E.A);
+  const recupera = t => { try { const d = JSON.parse(t); if (!valido(d)) throw 0; db = { ...nuevo(), ...d }; registra(); guardar(); cerrar(); brindis('Copia recuperada'); } catch { brindis('Ese texto no es una copia de esta app'); } };
   const ponPeso = (p, kg) => { const f = Motor.hoy(), u = p.pesos[p.pesos.length - 1]; if (u && u.f === f) u.kg = kg; else if (!u || u.kg !== kg || Motor.dias(u.f, f) > 0) p.pesos.push({ f, kg }); };
   const ejemplo = () => {
-    const h = Motor.hoy(), r = [61.8, 61.9, 61.7, 62.1, 62, 62.3, 62.2, 62.4];
-    const base = { entrenos: [], diario: {}, dias: {}, platos: {}, usos: {}, ajuste: 0, okMedico: false, tipoParto: 'vaginal', fpp: '', parto: '', protKg: null, pesoPrevio: null };
-    const serie = (kg, ...x) => x.map(k => ({ r: k, kg }));
-    return [{ ...base, id: 'ej1', nombre: 'Ejemplo 1', color: 'azul', sexo: 'h', nacimiento: '1990-06-15', altura: 174, trabajo: 1.6, nivel: 1, lumbar: true, objetivo: 'musculo', situacion: 'normal', lactancia: 'no', semana: { 1: 'casa', 2: 'activo', 3: 'casa', 4: 'descanso', 5: 'casa', 6: 'parque', 0: 'descanso' }, pesos: r.map((kg, i) => ({ f: Motor.mas(h, (i - 7) * 4 - 1), kg })),
-      entrenos: [{ id: 'x1', f: Motor.mas(h, -7), ses: 'casa-A', titulo: 'Sesión A', min: 58, ej: { goblet: serie(16, 10, 10, 10, 10), remo1: serie(13, 10, 9, 8, 8), hipthrust: serie(38, 10, 10, 9, 8) } }, { id: 'x2', f: Motor.mas(h, -4), ses: 'casa-B', titulo: 'Sesión B', min: 55, ej: { rdl: serie(30, 10, 10, 10, 10), militar: serie(20, 8, 8, 7, 6) } }] },
-    { ...base, id: 'ej2', nombre: 'Ejemplo 2', color: 'rojo', sexo: 'm', nacimiento: '1992-03-10', altura: 165, trabajo: 1.5, nivel: 0, lumbar: false, objetivo: 'tonificar', situacion: 'embarazo', fpp: Motor.mas(h, 126), pesoPrevio: 60, lactancia: 'no', okMedico: true, semana: { 1: 'casa', 2: 'bici', 3: 'descanso', 4: 'casa', 5: 'descanso', 6: 'parque', 0: 'descanso' }, pesos: [{ f: Motor.mas(h, -1), kg: 65 }] }];
+    const h = Motor.hoy(), r = [61.8, 61.9, 61.7, 62.1, 62, 62.3, 62.2, 62.4], ini = Motor.mas(h, -24);
+    const base = { entrenos: [], diario: {}, dias: {}, platos: {}, usos: {}, ajuste: 0, okMedico: false, tipoParto: 'vaginal', fpp: '', parto: '', protKg: null, pesoPrevio: null, sesiones: [], pruebas: [], chk: {}, prog: { ini, semilla: {}, cambios: {} } };
+    const serie = (kg, ...x) => x.map(k => ({ r: k, kg })), en = (id, d, l, min, ej, rir) => ({ id, f: Motor.mas(h, -d), ses: 'casa-' + l, titulo: Plan.SES[l].n, min, k: 'casa', ej, rir });
+    const come = [['Skyr, avena y fruta', 0, 620, 32, 85, 16], ['Pollo con arroz y verdura', 2, 780, 48, 95, 20], ['Merluza con patata', 4, 610, 40, 60, 22], ['Yogur y fruta', 3, 330, 18, 48, 7]], diario = {};
+    for (let d = 1; d <= 5; d++) diario[Motor.mas(h, -d)] = come.slice(0, d === 3 ? 3 : 4).map(([n, t, kcal, p, c, g], i) => ({ id: 'x' + d + i, t, n, q: '1 plato', kcal: kcal * 1.15, p: p * 1.05, c, g }));
+    const chk = {}; [7.5, 6.5, 7, 8, 6, 7.5].forEach((x, i) => chk[Motor.mas(h, -i - 1)] = { h: x, e: 1, a: i % 2 });
+    return [{ ...base, id: 'ej1', nombre: 'Ejemplo 1', color: 'azul', sexo: 'h', nacimiento: '1990-06-15', altura: 174, trabajo: 1.6, nivel: 1, lumbar: true, objetivo: 'musculo', situacion: 'normal', lactancia: 'no', semana: { 1: 'casa', 2: 'activo', 3: 'casa', 4: 'descanso', 5: 'casa', 6: 'parque', 0: 'descanso' }, pesos: r.map((kg, i) => ({ f: Motor.mas(h, (i - 7) * 4 - 1), kg })), diario, chk,
+      entrenos: [en('x0', 16, 'A', 52, { goblet: serie(16, 8, 8, 8, 7), press1: serie(11, 8, 8, 8, 8), remo1: serie(13, 10, 9, 9, 8), hipthrust: serie(33, 10, 10, 10, 9) }, { goblet: 1.5 }), en('x1', 13, 'B', 55, { rdl: serie(28, 10, 10, 9, 9), militar: serie(18, 8, 8, 8, 7), bulgara: serie(8, 8, 8, 8) }), en('x2', 9, 'C', 49, { zancada: serie(11, 8, 8, 8), pressInc: serie(7.5, 12, 11, 10), curl: serie(15, 10, 10, 9) }), en('x3', 6, 'A', 58, { goblet: serie(16, 10, 10, 10, 10), press1: serie(11, 10, 9, 9, 8), remo1: serie(16, 8, 8, 8, 7), hipthrust: serie(38, 10, 10, 9, 8) }, { goblet: 4 }), en('x4', 3, 'B', 55, { rdl: serie(30, 10, 10, 10, 10), militar: serie(20, 8, 8, 7, 6), bulgara: serie(8, 10, 10, 10) }, { rdl: 1.5 })] },
+    { ...base, id: 'ej2', nombre: 'Ejemplo 2', color: 'rojo', sexo: 'm', nacimiento: '1992-03-10', altura: 165, trabajo: 1.5, nivel: 0, lumbar: false, objetivo: 'tonificar', situacion: 'embarazo', fpp: Motor.mas(h, 126), pesoPrevio: 60, lactancia: 'no', okMedico: true, semana: { 1: 'casa', 2: 'bici', 3: 'descanso', 4: 'casa', 5: 'casa', 6: 'parque', 0: 'descanso' }, pesos: [{ f: Motor.mas(h, -1), kg: 65 }] }];
   };
 
   document.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (!el || el.disabled) return;
@@ -572,26 +431,31 @@ ${emb || pos ? op('pfok', '', b.okMedico, emb ? 'Tengo el visto bueno para entre
     const el = ev.target;
     if (el.dataset.b && ui.hoja?.b) { ui.hoja.b[el.dataset.b] = el.value; if (ui.hoja.t === 'ali') $('#revisa').innerHTML = revisaTxt(ui.hoja.b); }
     if (el.dataset.dia && ui.hoja?.b) ui.hoja.b.semana[el.dataset.dia] = el.value;
+    E.alEscribir(el);
     if (el.id === 'buscar') { ui.hoja.q = el.value; $('#res').innerHTML = resultados(el.value, ui.hoja.t === 'anadir' ? 'cantidad' : 'editarAli'); }
     if (el.id === 'cant') { const q = num(el.value); ui.hoja.cant = q; $('#calc').innerHTML = calcTxt(db.alimentos.find(a => a.id === ui.hoja.id), q); }
   });
-  document.addEventListener('change', ev => { if (ev.target.id === 'arch') { const f = ev.target.files[0]; if (f) f.text().then(recupera); } });
+  document.addEventListener('change', ev => { E.alElegirFoto(ev.target); if (ev.target.id === 'arch') { const f = ev.target.files[0]; if (f) f.text().then(recupera); } });
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape') cerrar(); if (ev.key === 'Tab' && ui.hoja) { const l = $$('button:not([disabled]),input:not([hidden]),select,a[href],summary,textarea', capa); if (!l.length) return; if (ev.shiftKey && document.activeElement === l[0]) { ev.preventDefault(); l[l.length - 1].focus(); } else if (!ev.shiftKey && document.activeElement === l[l.length - 1]) { ev.preventDefault(); l[0].focus(); } } });
   let ultimoDia = Motor.hoy();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (ui.hoja?.t === 'entrenar') despierta(); if (Motor.hoy() !== ultimoDia) { if (ui.fecha === ultimoDia) ui.fecha = Motor.hoy(); ultimoDia = Motor.hoy(); if (!ui.hoja) pintar(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; E.ojear(); if (Motor.hoy() !== ultimoDia) { if (ui.fecha === ultimoDia) ui.fecha = Motor.hoy(); ultimoDia = Motor.hoy(); if (!ui.hoja) pintar(); } });
 
   /* ================= Instalación ================= */
   let instalador = null;
+  const INSTALADA = () => EN_CLAUDE || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e; if (!ui.hoja) pintar(); });
   if (!EN_CLAUDE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => { });
+    // Al volver a la app se mira si hay versión nueva; si la hay y no se está en medio de nada, se recarga sola
+    const sw = navigator.serviceWorker, tenia = !!sw.controller;
+    sw.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); }), () => { });
+    sw.addEventListener('controllerchange', () => { if (tenia && !ui.hoja) location.reload(); });
   }
 
   const arranca = d => {
-    if (d && d.ui) Object.assign(ui, d.ui, { arcos: null });
+    if (d && d.ui) Object.assign(ui, d.ui);
     if (ui.hoja && (typeof HOJAS[ui.hoja.t] !== 'function' || ui.hoja.t === 'confirma' || (ui.hoja.t === 'entrenar' && !db.enCurso))) ui.hoja = null;
-    nube.iniciar(); pintar(); if (ui.hoja) { pintaHoja(); if (ui.hoja.t === 'entrenar') tic(); }
+    nube.iniciar(); pintar(); if (ui.hoja) { pintaHoja(); if (ui.hoja.t === 'entrenar') E.tic(); }
   };
-  window.claude?.hot?.snapshot?.(() => ({ ui: JSON.parse(JSON.stringify({ ...ui, arcos: null })) }));
+  window.claude?.hot?.snapshot?.(() => ({ ui: JSON.parse(JSON.stringify(ui)) }));
   if (window.claude?.hot?.ready) window.claude.hot.ready(arranca); else arranca(window.claude?.hot?.data);
 })();

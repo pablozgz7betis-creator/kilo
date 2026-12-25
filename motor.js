@@ -54,6 +54,8 @@ const Motor = (() => {
     return b.reduce((s, [met, min]) => s + (met - 1) * kg * min / 60, 0);
   };
 
+  const METS = { casa: 5, parque: 6.5, bici: 6.8, correr: 9, circuito: 7, calma: 2.5 };
+
   const OBJ = {
     musculo: { n: 'Coger masa', d: 'Superávit pequeño y pesas progresivas' },
     tonificar: { n: 'Tonificar', d: 'Ganar músculo perdiendo algo de grasa' },
@@ -62,7 +64,7 @@ const Motor = (() => {
   };
 
   /* ---------- Calorías y macros ---------- */
-  const calcular = (p, tipo = 'descanso', f = hoy()) => {
+  const calcular = (p, tipo = 'descanso', f = hoy(), hecho = null) => {
     const avisos = [], pasos = [];
     const g = gestacion(p, f), pp = posparto(p, f);
     const kg = g && p.pesoPrevio ? p.pesoPrevio : pesoActual(p);
@@ -72,8 +74,11 @@ const Motor = (() => {
     const vida = reposo * (p.trabajo - 1);
     pasos.push({ t: 'Tu día a día', k: vida, d: `reposo × ${n1(p.trabajo)}` });
     const suave = !!g || (pp && pp.fase < 2);
-    const ses = gastoSesion(tipo, kg, suave);
-    if (ses) pasos.push({ t: TIPOS[tipo].n, k: ses, d: 'gasto estimado de la sesión' });
+    let ses = gastoSesion(tipo, kg, suave);
+    if (hecho && hecho.length) {
+      ses = hecho.reduce((s, x) => s + ((suave ? 3.5 : METS[x.k] || 5) - 1) * kg * lim(x.min || 0, 0, 150) / 60, 0) + (tipo === 'activo' ? gastoSesion('activo', kg) : 0);
+      pasos.push({ t: 'Tu entreno de hoy', k: ses, d: `${hecho.reduce((s, x) => s + (x.min || 0), 0)} minutos reales` });
+    } else if (ses) pasos.push({ t: TIPOS[tipo].n, k: ses, d: 'gasto estimado de la sesión' });
     let kcal = reposo + vida + ses;
     const gasto = kcal;
     let suelo = Math.max(reposo, p.sexo === 'h' ? 1500 : 1300);
@@ -226,16 +231,17 @@ const Motor = (() => {
     const [s, a, b, d] = r[ej.rol === 'pri' ? 'pri' : 'acc'];
     let series = s;
     if (nivel === 0 && modo !== 'suave') series = Math.max(2, s - 1);
+    if (ej.rol === 'mov') return { series: 1, min: ej.seg ? ej.seg[0] : (ej.reps || [10, 12])[0], max: ej.seg ? ej.seg[1] : (ej.reps || [10, 12])[1], desc: 15, unidad: ej.seg ? 's' : 'reps' };
     if (ej.seg) return { series: r.core[0], min: ej.seg[0], max: ej.seg[1], desc: r.core[1], unidad: 's' };
     if (ej.reps) return { series, min: ej.reps[0], max: ej.reps[1], desc: ej.rol === 'core' ? r.core[1] : d, unidad: 'reps' };
     return { series, min: a, max: b, desc: d, unidad: 'reps' };
   };
   // Lo hecho en modo suave (embarazo, posparto) no se mezcla con lo normal, y lo anterior al parto no cuenta para cargar
-  const historial = (p, id, suave = false, todo = false) => p.entrenos.filter(e => e.ej && e.ej[id] && e.ej[id].length && (todo || (!!e.suave === suave && !(p.sexo === 'm' && p.parto && e.f < p.parto)))).map(e => ({ f: e.f, series: e.ej[id] }));
+  const historial = (p, id, suave = false, todo = false) => p.entrenos.filter(e => e.ej && e.ej[id] && e.ej[id].length && (todo || (!!e.suave === suave && !(p.sexo === 'm' && p.parto && e.f < p.parto)))).map(e => ({ f: e.f, series: e.ej[id], rir: e.rir?.[id] }));
 
   // Qué peso poner hoy: doble progresión con los pesos que se pueden montar
   const pesoDeHoy = (p, ej, pres, mat, factor = 1) => {
-    if (ej.eq === 'corporal') return { kg: 0, nota: '' };
+    if (ej.eq === 'corporal' || ej.eq === 'tob') return { kg: 0, nota: '' };
     if (ej.eq === 'goma') {
       const g = mat.gomas; if (!g.length) return { goma: null, nota: '' };
       const h = historial(p, ej.id, factor < 1), u = h[h.length - 1];
