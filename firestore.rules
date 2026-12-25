@@ -1,0 +1,25 @@
+rules_version = '2';
+// Kilo. Pégalas en Firebase > Firestore Database > Reglas > Publicar.
+// Cambia los dos correos en Firebase, no aquí: este archivo es público.
+//  - Solo entran las cuentas de la lista.
+//  - Cada cuenta lee y escribe únicamente lo suyo.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function permitido(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified
+        && request.auth.token.email in [
+          'CORREO_1@gmail.com',
+          'CORREO_2@gmail.com'
+        ];
+    }
+    match /usuarios/{uid}/datos/{clave} {
+      allow read, delete: if permitido(uid);
+      allow create, update: if permitido(uid)
+        && request.resource.data.keys().hasOnly(['v', 'h', 't'])
+        && request.resource.data.v is string
+        && request.resource.data.h is string;
+    }
+  }
+}
